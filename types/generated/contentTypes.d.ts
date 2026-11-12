@@ -443,6 +443,42 @@ export interface AdminUser extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiEmailLogEmailLog extends Struct.CollectionTypeSchema {
+  collectionName: 'ls_email_logs';
+  info: {
+    description: 'Every email the CMS sends (invites, review requests, approvals).';
+    displayName: 'Email Log';
+    pluralName: 'email-logs';
+    singularName: 'email-log';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    error: Schema.Attribute.Text;
+    eventType: Schema.Attribute.String & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::email-log.email-log'
+    > &
+      Schema.Attribute.Private;
+    metadata: Schema.Attribute.JSON;
+    publishedAt: Schema.Attribute.DateTime;
+    recipient: Schema.Attribute.String & Schema.Attribute.Required;
+    recipientRole: Schema.Attribute.String;
+    status: Schema.Attribute.Enumeration<['Delivered', 'Queued', 'Failed']> &
+      Schema.Attribute.DefaultTo<'Queued'>;
+    subject: Schema.Attribute.String & Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiLessonLesson extends Struct.CollectionTypeSchema {
   collectionName: 'ls_lessons';
   info: {
@@ -455,7 +491,10 @@ export interface ApiLessonLesson extends Struct.CollectionTypeSchema {
     draftAndPublish: true;
   };
   attributes: {
+    authorEmail: Schema.Attribute.Email;
+    authorName: Schema.Attribute.String;
     body: Schema.Attribute.Blocks;
+    bodyHtml: Schema.Attribute.Text;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -502,6 +541,8 @@ export interface ApiLessonLesson extends Struct.CollectionTypeSchema {
     order: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
     publishedAt: Schema.Attribute.DateTime;
     resources: Schema.Attribute.Component<'lesson.resource', true>;
+    reviewer: Schema.Attribute.String;
+    reviewerEmail: Schema.Attribute.Email;
     reviewNotes: Schema.Attribute.Text;
     reviewStatus: Schema.Attribute.Enumeration<
       ['draft', 'in_review', 'changes_requested', 'approved']
@@ -726,6 +767,41 @@ export interface ApiRevisionModuleRevisionModule
       > &
       Schema.Attribute.DefaultTo<0>;
     unit: Schema.Attribute.Relation<'manyToOne', 'api::unit.unit'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiStaffProfileStaffProfile
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'ls_staff_profiles';
+  info: {
+    description: 'Extra details for CMS staff (admin users): avatar, department and the old CMS permission flags.';
+    displayName: 'Staff Profile';
+    pluralName: 'staff-profiles';
+    singularName: 'staff-profile';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    adminUserId: Schema.Attribute.Integer &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    avatar: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    department: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::staff-profile.staff-profile'
+    > &
+      Schema.Attribute.Private;
+    permissions: Schema.Attribute.JSON;
+    publishedAt: Schema.Attribute.DateTime;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -1369,10 +1445,12 @@ declare module '@strapi/strapi' {
       'admin::transfer-token': AdminTransferToken;
       'admin::transfer-token-permission': AdminTransferTokenPermission;
       'admin::user': AdminUser;
+      'api::email-log.email-log': ApiEmailLogEmailLog;
       'api::lesson.lesson': ApiLessonLesson;
       'api::past-paper.past-paper': ApiPastPaperPastPaper;
       'api::quiz.quiz': ApiQuizQuiz;
       'api::revision-module.revision-module': ApiRevisionModuleRevisionModule;
+      'api::staff-profile.staff-profile': ApiStaffProfileStaffProfile;
       'api::subject.subject': ApiSubjectSubject;
       'api::unit.unit': ApiUnitUnit;
       'plugin::content-releases.release': PluginContentReleasesRelease;

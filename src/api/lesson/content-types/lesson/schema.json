@@ -99,6 +99,21 @@
     "legacyId": {
       "type": "integer",
       "min": 1
+    },
+    "bodyHtml": {
+      "type": "text"
+    },
+    "authorEmail": {
+      "type": "email"
+    },
+    "authorName": {
+      "type": "string"
+    },
+    "reviewer": {
+      "type": "string"
+    },
+    "reviewerEmail": {
+      "type": "email"
     }
   }
 }

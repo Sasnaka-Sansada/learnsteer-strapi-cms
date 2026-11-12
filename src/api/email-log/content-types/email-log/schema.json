@@ -1,0 +1,20 @@
+{
+  "kind": "collectionType",
+  "collectionName": "ls_email_logs",
+  "info": {
+    "singularName": "email-log",
+    "pluralName": "email-logs",
+    "displayName": "Email Log",
+    "description": "Every email the CMS sends (invites, review requests, approvals)."
+  },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "recipient": { "type": "string", "required": true },
+    "recipientRole": { "type": "string" },
+    "subject": { "type": "string", "required": true },
+    "eventType": { "type": "string", "required": true },
+    "status": { "type": "enumeration", "enum": ["Delivered", "Queued", "Failed"], "default": "Queued" },
+    "error": { "type": "text" },
+    "metadata": { "type": "json" }
+  }
+}

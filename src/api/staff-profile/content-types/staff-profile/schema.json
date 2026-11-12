@@ -1,0 +1,17 @@
+{
+  "kind": "collectionType",
+  "collectionName": "ls_staff_profiles",
+  "info": {
+    "singularName": "staff-profile",
+    "pluralName": "staff-profiles",
+    "displayName": "Staff Profile",
+    "description": "Extra details for CMS staff (admin users): avatar, department and the old CMS permission flags."
+  },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "adminUserId": { "type": "integer", "required": true, "unique": true },
+    "avatar": { "type": "string" },
+    "department": { "type": "string" },
+    "permissions": { "type": "json" }
+  }
+}
