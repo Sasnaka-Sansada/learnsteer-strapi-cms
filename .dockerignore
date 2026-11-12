@@ -10,3 +10,4 @@ dist
 public/uploads
 .git
 *.log
+dashboard
