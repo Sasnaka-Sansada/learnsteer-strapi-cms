@@ -1,0 +1,151 @@
+import type { Core } from '@strapi/strapi';
+import { verifySession } from './session';
+
+/** Old CMS role names, as the dashboard UI uses them. */
+export type CmsRole = 'Super Administrator' | 'Content Approver' | 'Content Creator';
+export type CmsPermission =
+  | 'accounts_management'
+  | 'admin_account_creation'
+  | 'approve_contents'
+  | 'curriculum_levels_creation';
+
+export const ALL_PERMISSIONS: CmsPermission[] = [
+  'accounts_management',
+  'admin_account_creation',
+  'approve_contents',
+  'curriculum_levels_creation',
+];
+
+/** Strapi admin role code <-> old CMS role name. */
+export const ROLE_CODES: Record<CmsRole, string> = {
+  'Super Administrator': 'strapi-super-admin',
+  'Content Approver': 'strapi-editor',
+  'Content Creator': 'strapi-author',
+};
+
+export interface AdminUserRow {
+  id: number;
+  firstname?: string | null;
+  lastname?: string | null;
+  username?: string | null;
+  email: string;
+  isActive: boolean;
+  blocked?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  roles?: { id: number; code: string; name: string }[];
+}
+
+export interface CmsSession {
+  userId: number;
+  email: string;
+  name: string;
+  role: CmsRole;
+  avatar?: string | null;
+  permissions: CmsPermission[];
+  department: string;
+}
+
+export function roleOf(user: AdminUserRow): CmsRole {
+  const codes = new Set((user.roles || []).map((r) => r.code));
+  if (codes.has('strapi-super-admin')) return 'Super Administrator';
+  if (codes.has('strapi-editor')) return 'Content Approver';
+  return 'Content Creator';
+}
+
+export function displayName(user: AdminUserRow): string {
+  const full = [user.firstname, user.lastname].filter(Boolean).join(' ').trim();
+  return full || user.username || user.email.split('@')[0];
+}
+
+export function splitName(name: string): { firstname: string; lastname: string | null } {
+  const parts = name.trim().split(/\s+/);
+  return { firstname: parts[0] || name.trim(), lastname: parts.slice(1).join(' ') || null };
+}
+
+type Profile = { avatar?: string | null; department?: string | null; permissions?: unknown };
+
+export async function getProfiles(strapi: Core.Strapi, ids: number[]): Promise<Map<number, Profile>> {
+  if (ids.length === 0) return new Map();
+  const rows = (await strapi.db.query('api::staff-profile.staff-profile').findMany({
+    where: { adminUserId: { $in: ids } },
+  })) as (Profile & { adminUserId: number })[];
+  return new Map(rows.map((r) => [r.adminUserId, r]));
+}
+
+export async function upsertProfile(strapi: Core.Strapi, adminUserId: number, data: Profile) {
+  const q = strapi.db.query('api::staff-profile.staff-profile');
+  const existing = await q.findOne({ where: { adminUserId } });
+  if (existing) {
+    await q.update({ where: { id: existing.id }, data });
+  } else {
+    // documentId is required by Strapi 5 for rows created through the query engine.
+    await strapi.documents('api::staff-profile.staff-profile').create({ data: { adminUserId, ...data } as any });
+  }
+}
+
+export function permissionsFor(role: CmsRole, profile?: Profile): CmsPermission[] {
+  const stored = Array.isArray(profile?.permissions)
+    ? (profile!.permissions as string[]).filter((p): p is CmsPermission => ALL_PERMISSIONS.includes(p as CmsPermission))
+    : null;
+  if (stored) return stored;
+  // No profile yet: Super Admins get every permission, like the first admin of the old CMS.
+  if (role === 'Super Administrator') return [...ALL_PERMISSIONS];
+  if (role === 'Content Approver') return ['approve_contents'];
+  return [];
+}
+
+export function toSession(user: AdminUserRow, profile?: Profile): CmsSession {
+  const role = roleOf(user);
+  return {
+    userId: user.id,
+    email: user.email,
+    name: displayName(user),
+    role,
+    avatar: profile?.avatar ?? null,
+    permissions: permissionsFor(role, profile),
+    department: profile?.department || 'Academic Operations',
+  };
+}
+
+// ---- permission checks (same rules as the old CMS's src/lib/permissions.ts) ----
+export const canManageUsers = (s: CmsSession) =>
+  s.role === 'Super Administrator' && s.permissions.includes('accounts_management');
+export const canCreateAdmins = (s: CmsSession) =>
+  s.role === 'Super Administrator' && s.permissions.includes('admin_account_creation');
+export const canDirectlyEdit = (s: CmsSession) => s.role === 'Super Administrator' || s.role === 'Content Creator';
+export const canApproveContent = (s: CmsSession) =>
+  s.role === 'Content Approver' || (s.role === 'Super Administrator' && s.permissions.includes('approve_contents'));
+
+export async function loadAdminUser(strapi: Core.Strapi, id: number): Promise<AdminUserRow | null> {
+  return (await strapi.db.query('admin::user').findOne({ where: { id }, populate: ['roles'] })) as AdminUserRow | null;
+}
+
+/**
+ * Route middleware for /api/cms/*: checks the dashboard session token and puts
+ * the admin user on ctx.state.user, exactly where Strapi's own admin auth puts
+ * it. That way src/review-workflow.ts applies the same Author/Editor rules to
+ * the dashboard as to the Strapi admin panel.
+ */
+export function cmsAuth(strapi: Core.Strapi) {
+  return async (ctx: any, next: () => Promise<unknown>) => {
+    const header: string = ctx.request.header.authorization || '';
+    const [scheme, token] = header.split(/\s+/);
+    const payload = scheme?.toLowerCase() === 'bearer' ? verifySession(token) : null;
+    if (!payload) return ctx.unauthorized('You must be signed in.');
+
+    const user = await loadAdminUser(strapi, payload.uid);
+    if (!user || user.isActive !== true || user.blocked) return ctx.unauthorized('You must be signed in.');
+
+    const profile = (await getProfiles(strapi, [user.id])).get(user.id);
+    ctx.state.user = user;
+    ctx.state.cms = toSession(user, profile);
+    return next();
+  };
+}
+
+export async function roleIdFor(strapi: Core.Strapi, role: CmsRole): Promise<number> {
+  const row = await strapi.db.query('admin::role').findOne({ where: { code: ROLE_CODES[role] } });
+  if (!row) throw new Error(`Strapi admin role ${ROLE_CODES[role]} not found.`);
+  return row.id;
+}

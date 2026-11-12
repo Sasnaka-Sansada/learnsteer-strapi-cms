@@ -1,0 +1,53 @@
+import { cmsAuth } from '../../../cms/users';
+
+/**
+ * /api/cms/* — the backend of the LearnSteer dashboard (dashboard/).
+ * `auth: false` turns off Strapi's content-API auth (users-permissions / API
+ * tokens); cmsAuth checks the dashboard session instead and sets the admin
+ * user on the request, so the review workflow rules still apply.
+ */
+const authed = { auth: false as const, middlewares: [(ctx: any, next: any) => cmsAuth(strapi)(ctx, next)] };
+const open = { auth: false as const };
+
+const r = (method: string, path: string, handler: string, config: object = authed) => ({
+  method,
+  path: `/cms${path}`,
+  handler: `cms.${handler}`,
+  config,
+});
+
+export default {
+  routes: [
+    r('POST', '/auth/login', 'login', open),
+    r('POST', '/auth/forgot-password', 'forgotPassword', open),
+    r('GET', '/auth/me', 'me'),
+    r('PUT', '/auth/avatar', 'updateAvatar'),
+    r('PUT', '/auth/password', 'changePassword'),
+
+    r('GET', '/users', 'listUsers'),
+    r('POST', '/users', 'createUser'),
+    r('POST', '/users/:id/resend-welcome', 'resendWelcome'),
+    r('POST', '/users/:id/toggle-status', 'toggleUserStatus'),
+    r('PUT', '/users/:id/role', 'changeUserRole'),
+    r('DELETE', '/users/:id', 'deleteUser'),
+
+    r('GET', '/hierarchy', 'hierarchy'),
+    r('GET', '/content', 'contentItems'),
+    r('GET', '/quizzes', 'quizzes'),
+    r('POST', '/subjects', 'createSubject'),
+    r('POST', '/units', 'createUnit'),
+    r('POST', '/lessons', 'createLesson'),
+    r('PUT', '/lessons/:id', 'updateLesson'),
+    r('POST', '/lessons/:id/approve', 'approveLesson'),
+    r('POST', '/lessons/:id/publish', 'publishLesson'),
+    r('POST', '/lessons/:id/request-revision', 'requestRevision'),
+    r('POST', '/quizzes', 'createQuiz'),
+    r('DELETE', '/entities/:type/:id', 'deleteEntity'),
+
+    r('GET', '/emails', 'emailLogs'),
+    r('DELETE', '/emails', 'clearEmailLogs'),
+
+    r('POST', '/upload', 'upload'),
+    r('POST', '/sync/student-platform', 'syncStudentPlatform'),
+  ],
+};
