@@ -146,3 +146,26 @@ Calls without an admin user (scripts, imports) are not restricted.
 **After the fixes:** production container healthy in ~20 s, 0 errors in its log, admin panel 200, API totals as above, `public/uploads` present, runs as the `node` user. `tsc` clean, `npm run verify:rules` 11/11.
 
 **Cleanup:** test lesson deleted (back to 62 published lessons), API token revoked, test container removed. The two test accounts were **kept** for further role testing; delete them before this database is used in production.
+
+## 11. Old CMS UI on Strapi, email, R2 uploads, student sync
+
+**Before:** staff used the Strapi admin panel only. No email provider, uploads on local disk, no way for published content to reach students. The old Next.js CMS had features Strapi lacked (curriculum explorer, dashboard, approval queue, invites, email log).
+
+**Now**
+- **`dashboard/`**: the old CMS's Next.js UI, copied from the old repo's working tree, with its data layer switched from Drizzle to Strapi. Server actions keep their names and return shapes, so the screens are unchanged. Removed: Drizzle, the DB schema/seed, UploadThing, nodemailer, password hashing.
+- **`/api/cms/*`** (`src/api/cms`, `src/cms/`): the dashboard's backend. Login with Strapi admin accounts issues a 7-day HMAC session (`CMS_SESSION_SECRET`); every request reloads the admin user and puts it on `ctx.state.user`, so `review-workflow.ts` applies to the dashboard exactly as to `/admin`. Old roles map to Super Admin / Editor / Author; old permission flags live in the new **Staff Profile** type (with avatar, department). Login is throttled (10 failures per email+IP per 15 min).
+- Lesson fields added for the old UI: `bodyHtml`, `authorName`, `authorEmail`, `reviewer`, `reviewerEmail`. Status mapping: `in_review` -> Pending Review, `changes_requested` -> Needs Revision, published -> Published, `approved` -> Approved, else Draft. An Author editing an approved/live lesson sends it back to review (the live copy stays until re-approved).
+- **Email** (`@strapi/provider-email-nodemailer`, SMTP_* vars): welcome emails with temporary password (invite, resend), password reset (Strapi's flow), review requested (to Editors), published / changes requested (to the author). New **Email Log** type records every attempt; the dashboard's email page reads it (was browser memory only, and always said "Delivered").
+- **Uploads** (`@strapi/provider-upload-aws-s3` -> Cloudflare R2 when `R2_BUCKET` is set, local disk otherwise). Dashboard avatar and editor images go through `/api/upload` -> `/api/cms/upload` (images only, 8 MB).
+- **Student sync** (`src/sync/student-sync.ts`, off unless `STUDENT_SYNC_ENABLED=true` + `STUDENT_DB_URL`): writes published content into the existing student tables; ids via `legacyId`; never deletes lessons/quizzes/subjects/units there (hides instead); keeps quiz questions once there are submissions; writes only columns that exist. Backfill: `POST /api/cms/sync/student-platform` (Super Admin).
+- Fixed in the old UI: the "Live" and "Pending" stat cards counted every lesson twice.
+- Config: CSP allows R2/CDN media, CORS for the dashboard origin, Strapi's dev watcher ignores `dashboard/`, Strapi's tsconfig and Docker image exclude `dashboard/`.
+
+**Checks**
+- `tsc` clean (Strapi and dashboard); `next build` of the dashboard succeeds.
+- API end to end as Super Admin, Author and Editor against Neon: **39/39** (login, forged token, hierarchy 15/30/62, author submit, author cannot publish, request changes with notes, resubmit, approve -> live, id stable after publish, author edit of live lesson -> review, editor cannot delete, subject/unit/quiz create and cascade delete, invite/role/deactivate/delete users, self-delete refused, password check, avatar, image upload and non-image rejected, email log entries for every workflow event).
+- Student sync against a throwaway Postgres (PGlite) with the student tables: **9/9** (full backfill 15/30/62 + 70 notes + 60 resources + 6 quizzes/299 questions/1,495 options + 56 past papers + 42 revision modules, re-sync idempotent, publish creates a row and stores `legacyId`, unpublish hides, delete keeps the row hidden and the student's progress, quiz with submissions keeps its questions). **Not yet run against the real student database.**
+- Browser: signed in to the dashboard; dashboard, curriculum explorer, lesson editor, approval queue, users and email log load real Strapi data.
+- `npm run verify:rules` still **11/11**.
+
+**Cleanup:** test lessons/subjects/units/quizzes deleted, test emails removed from the log, test upload removed, invited test user deleted. A third test account `test-admin@local.test` (Super Admin, password in `.test-accounts.env`) was added; delete all three test accounts before production.
