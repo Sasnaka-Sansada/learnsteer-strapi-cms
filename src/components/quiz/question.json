@@ -51,6 +51,17 @@
     "imageUrl": {
       "type": "string",
       "maxLength": 500
+    },
+    "wiwaranaImage": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images"
+      ]
+    },
+    "wiwaranaImageUrl": {
+      "type": "string",
+      "maxLength": 500
     }
   }
 }

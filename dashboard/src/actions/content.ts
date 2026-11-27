@@ -57,7 +57,7 @@ export async function getContentItemsAction(): Promise<{
     return {
       id: Number(les.id),
       title: les.title,
-      category: (les.stream as ContentCategory) || "Physical Science",
+      category: (les.stream as ContentCategory) || "Bio Science",
       type: les.lessonType || "Video Lecture",
       status: les.status,
       author: les.authorName || les.instructor || "Instructor",

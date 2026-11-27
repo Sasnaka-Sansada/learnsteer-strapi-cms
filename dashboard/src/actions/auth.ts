@@ -60,6 +60,42 @@ export async function logoutAction() {
 }
 
 /**
+ * Server Action: Self-signup for new CMS users (requires Admin approval before login).
+ */
+export async function signupAction(formData: {
+  name: string;
+  email: string;
+  password: string;
+  department?: string;
+  requestedRole: "Content Creator" | "Content Approver";
+}): Promise<{ success: boolean; message?: string; error?: string }> {
+  const r = await cmsFetch<never>("/auth/signup", {
+    method: "POST",
+    body: {
+      name: (formData.name ?? "").trim(),
+      email: (formData.email ?? "").trim().toLowerCase(),
+      password: formData.password ?? "",
+      department: (formData.department ?? "").trim(),
+      requestedRole: formData.requestedRole,
+    },
+    auth: false,
+  });
+  return {
+    success: r.success,
+    message: typeof r.message === "string" ? r.message : undefined,
+    error: r.error,
+  };
+}
+
+/**
+ * Server Action: Mark the first-time interactive CMS simulation demo as completed.
+ */
+export async function completeSimulationAction(): Promise<{ success: boolean; error?: string }> {
+  const r = await cmsFetch("/auth/complete-simulation", { method: "POST" });
+  return r.success ? { success: true } : { success: false, error: r.error };
+}
+
+/**
  * Server Action: Update current user avatar
  */
 export async function updateUserAvatarAction(avatarUrl: string): Promise<{ success: boolean; error?: string }> {

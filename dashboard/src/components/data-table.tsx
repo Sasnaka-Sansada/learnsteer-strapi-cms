@@ -43,7 +43,6 @@ import { EducationalContent, ContentStatus } from "@/types";
 import { useContentStore } from "@/features/content/store";
 import { useAuthStore } from "@/features/authentication/store";
 import { ContentDetailDrawer } from "@/features/content/content-detail-drawer";
-import { CreatePopoverButton } from "@/components/curriculum/create-popover-button";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -553,8 +552,6 @@ export function DataTable() {
                 })}
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <CreatePopoverButton size="sm" />
         </div>
       </div>
 

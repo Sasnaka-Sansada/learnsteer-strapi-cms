@@ -29,15 +29,14 @@ import {
   LayoutDashboardIcon,
   BookOpenIcon,
   CheckSquareIcon,
+  ClipboardListIcon,
   UsersIcon,
-  GraduationCapIcon,
   LogOutIcon,
   ChevronRightIcon,
   KeyRoundIcon,
 } from "lucide-react";
 import { useAuthStore } from "@/features/authentication/store";
 import { useContentStore } from "@/features/content/store";
-import { CreatePopoverButton } from "@/components/curriculum/create-popover-button";
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
@@ -50,6 +49,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   ).length;
 
   const isSuperAdmin = currentUser?.role === "Super Administrator";
+  const isAdmin = currentUser?.role === "Administrator";
+  const canManageUsers =
+    isAdmin || (isSuperAdmin && currentUser?.permissions?.includes("accounts_management"));
+  const canApprove =
+    currentUser?.role === "Content Approver" ||
+    isAdmin ||
+    (isSuperAdmin && currentUser?.permissions?.includes("approve_contents"));
 
   const allNavItems = [
     {
@@ -65,7 +71,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       active: pathname === "/dashboard/content" || pathname === "/dashboard/content/create" || pathname.startsWith("/dashboard/content/lessons"),
       badge: contents.length,
     },
-    ...(currentUser?.role === "Content Approver" || (isSuperAdmin && currentUser?.permissions?.includes("approve_contents"))
+    {
+      title: "Quizzes",
+      url: "/dashboard/quizzes",
+      icon: <ClipboardListIcon className="size-4" />,
+      active: pathname.startsWith("/dashboard/quizzes"),
+    },
+    ...(canApprove
       ? [
           {
             title: "Approvals",
@@ -77,7 +89,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           },
         ]
       : []),
-    ...(isSuperAdmin && currentUser?.permissions?.includes("accounts_management")
+    ...(canManageUsers
       ? [
           {
             title: "User Management",
@@ -97,19 +109,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="data-[slot=sidebar-menu-button]:p-2 hover:bg-primary/10 transition-colors"
+              className="data-[slot=sidebar-menu-button]:p-1.5 h-auto hover:bg-primary/10 transition-colors"
               render={<Link href="/dashboard" />}
             >
-              <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <GraduationCapIcon className="size-5" />
-              </div>
-              <div className="flex flex-col gap-0.5 leading-none">
-                <span className="font-bold text-sm tracking-tight">
-                  LearnSteer CMS
-                </span>
-                <span className="text-[10px] text-muted-foreground font-medium">
-                  Admin Platform v2.0
-                </span>
+              <div className="flex w-full items-center rounded-lg bg-white px-2 py-1 border border-border/40">
+                <img
+                  src="/learnsteer-logo.png"
+                  alt="Learn-Steer 2.0 by Sasnaka Sansada"
+                  className="h-9 w-auto object-contain"
+                />
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -128,14 +136,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarGroup> */}
 
         {/* Main Navigation */}
-        <SidebarGroup className="mt-7">
+        <SidebarGroup className="mt-7" data-tour="sidebar">
           {/* <SidebarGroupLabel className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
             Core CMS Modules
           </SidebarGroupLabel> */}
           <SidebarGroupContent>
             <SidebarMenu>
               {mainNavItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
+                <SidebarMenuItem
+                  key={item.title}
+                  data-tour={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
+                >
                   <SidebarMenuButton
                     render={<Link href={item.url} />}
                     isActive={item.active}

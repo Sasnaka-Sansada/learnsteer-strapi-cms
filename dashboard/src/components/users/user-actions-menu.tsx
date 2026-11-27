@@ -19,9 +19,13 @@ import {
   KeyRoundIcon,
   Trash2Icon,
   MailIcon,
+  SparklesIcon,
+  UserCheckIcon,
 } from "lucide-react";
 import { UserRole } from "@/types";
 import {
+  approveUserAction,
+  setUserSimulationAction,
   toggleUserStatusAction,
   changeUserRoleAction,
   deleteUserAction,
@@ -32,8 +36,10 @@ interface UserActionsMenuProps {
   userId: string;
   userName: string;
   userEmail?: string;
-  userStatus: "Active" | "Inactive";
+  userStatus: "Active" | "Inactive" | "Pending";
   userRole: UserRole;
+  simulationCompleted?: boolean;
+  actorRole: UserRole;
 }
 
 export function UserActionsMenu({
@@ -42,11 +48,28 @@ export function UserActionsMenu({
   userEmail,
   userStatus,
   userRole,
+  simulationCompleted,
+  actorRole,
 }: UserActionsMenuProps) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
 
-  const run = (action: () => Promise<{ success: boolean; error?: string }>, successMsg: string) => {
+  const isActorSuperAdmin = actorRole === "Super Administrator";
+  const canManageTarget =
+    isActorSuperAdmin ||
+    (actorRole === "Administrator" &&
+      (userRole === "Content Creator" || userRole === "Content Approver"));
+
+  if (!canManageTarget) {
+    return (
+      <span className="text-[11px] text-muted-foreground">Protected</span>
+    );
+  }
+
+  const run = (
+    action: () => Promise<{ success: boolean; error?: string }>,
+    successMsg: string
+  ) => {
     startTransition(async () => {
       const res = await action();
       if (res.success) {
@@ -58,12 +81,11 @@ export function UserActionsMenu({
     });
   };
 
-  const nextRole: UserRole =
-    userRole === "Content Approver"
-      ? "Super Administrator"
-      : userRole === "Super Administrator"
-      ? "Content Creator"
-      : "Content Approver";
+  const assignableRoles: UserRole[] = isActorSuperAdmin
+    ? ["Content Creator", "Content Approver", "Administrator", "Super Administrator"]
+    : ["Content Creator", "Content Approver"];
+
+  const otherRoles = assignableRoles.filter((r) => r !== userRole);
 
   return (
     <DropdownMenu>
@@ -80,46 +102,81 @@ export function UserActionsMenu({
         }
       />
 
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel className="text-xs">
-          Manage {userName}
-        </DropdownMenuLabel>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="text-xs">Manage {userName}</DropdownMenuLabel>
         <DropdownMenuSeparator />
 
+        {userStatus === "Pending" && (
+          <DropdownMenuItem
+            onClick={() =>
+              run(
+                () => approveUserAction(userId),
+                `${userName}'s account has been approved and activated!`
+              )
+            }
+            disabled={isPending}
+          >
+            <UserCheckIcon className="size-3.5 mr-2 text-emerald-600" />
+            Approve &amp; Activate Signup
+          </DropdownMenuItem>
+        )}
+
+        {userStatus !== "Pending" && (
+          <DropdownMenuItem
+            onClick={() =>
+              run(
+                () => toggleUserStatusAction(userId),
+                `${userName} is now ${userStatus === "Active" ? "Inactive" : "Active"}`
+              )
+            }
+            disabled={isPending}
+          >
+            {userStatus === "Active" ? (
+              <>
+                <XCircleIcon className="size-3.5 mr-2 text-rose-500" />
+                Deactivate Account
+              </>
+            ) : (
+              <>
+                <CheckCircle2Icon className="size-3.5 mr-2 text-emerald-500" />
+                Activate Account
+              </>
+            )}
+          </DropdownMenuItem>
+        )}
+
+        {/* Simulation Demo Toggle */}
         <DropdownMenuItem
           onClick={() =>
             run(
-              () => toggleUserStatusAction(userId),
-              `${userName} is now ${userStatus === "Active" ? "Inactive" : "Active"}`
+              () => setUserSimulationAction(userId, Boolean(simulationCompleted)),
+              simulationCompleted
+                ? `Simulation demo re-enabled for ${userName} on next login`
+                : `Simulation marked completed for ${userName}`
             )
           }
           disabled={isPending}
         >
-          {userStatus === "Active" ? (
-            <>
-              <XCircleIcon className="size-3.5 mr-2 text-rose-500" />
-              Deactivate Account
-            </>
-          ) : (
-            <>
-              <CheckCircle2Icon className="size-3.5 mr-2 text-emerald-500" />
-              Activate Account
-            </>
-          )}
+          <SparklesIcon className="size-3.5 mr-2 text-amber-500" />
+          {simulationCompleted ? "Enable Simulation Again" : "Mark Simulation Done"}
         </DropdownMenuItem>
 
-        <DropdownMenuItem
-          onClick={() =>
-            run(
-              () => changeUserRoleAction(userId, nextRole),
-              `${userName} is now ${nextRole}`
-            )
-          }
-          disabled={isPending}
-        >
-          <KeyRoundIcon className="size-3.5 mr-2" />
-          Set as {nextRole}
-        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+
+        {otherRoles.map((r) => (
+          <DropdownMenuItem
+            key={r}
+            onClick={() =>
+              run(() => changeUserRoleAction(userId, r), `${userName} is now ${r}`)
+            }
+            disabled={isPending}
+          >
+            <KeyRoundIcon className="size-3.5 mr-2" />
+            Set as {r}
+          </DropdownMenuItem>
+        ))}
+
+        <DropdownMenuSeparator />
 
         <DropdownMenuItem
           onClick={() =>
@@ -134,15 +191,10 @@ export function UserActionsMenu({
           Resend Welcome Email
         </DropdownMenuItem>
 
-        <DropdownMenuSeparator />
-
         <DropdownMenuItem
           variant="destructive"
           onClick={() =>
-            run(
-              () => deleteUserAction(userId),
-              `${userName} has been removed`
-            )
+            run(() => deleteUserAction(userId), `${userName} has been removed`)
           }
           disabled={isPending}
         >

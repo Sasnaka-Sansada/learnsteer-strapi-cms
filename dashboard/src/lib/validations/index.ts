@@ -47,7 +47,7 @@ export const ContentStatusSchema = z.enum([
 ]);
 
 export const ContentCategorySchema = z.enum([
-  "Physical Science",
+  "Bio Science",
   "Biological Science",
   "Combined Mathematics",
   "Information Technology",

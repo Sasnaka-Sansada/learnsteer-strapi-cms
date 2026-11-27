@@ -16,6 +16,7 @@ export interface AuthSession {
   avatar?: string | null;
   permissions: AdminPermission[];
   department: string;
+  simulationCompleted?: boolean;
 }
 
 export async function setSessionCookie(token: string) {

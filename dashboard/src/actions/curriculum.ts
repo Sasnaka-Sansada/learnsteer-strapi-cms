@@ -204,11 +204,24 @@ export async function createUnitAction(input: UnitFormInput & { subjectId: strin
   return write("/units", "POST", input);
 }
 
+export interface NoteSectionInput {
+  id?: number;
+  title: string;
+  sectionType?: "html" | "text" | "tip" | "phase" | "image";
+  content: string;
+  imageUrl?: string | null;
+}
+
 /**
  * Server Action: Create Lesson
  */
 export async function createLessonAction(
-  input: LessonFormInput & { unitId: string | number; authorName?: string; authorEmail?: string }
+  input: LessonFormInput & {
+    unitId: string | number;
+    authorName?: string;
+    authorEmail?: string;
+    noteSections?: NoteSectionInput[];
+  }
 ) {
   return write("/lessons", "POST", input);
 }
@@ -238,6 +251,7 @@ export async function updateLessonAction(
     isLocked?: boolean;
     summary?: string;
     bodyHtml?: string;
+    noteSections?: NoteSectionInput[];
     targetDifficulty?: string;
     reviewer?: string;
     reviewerEmail?: string;

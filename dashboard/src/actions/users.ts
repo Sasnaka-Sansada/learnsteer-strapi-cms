@@ -86,6 +86,27 @@ export async function changePasswordAction(data: ChangePasswordInput) {
 }
 
 /**
+ * Server Action: Approve a pending self-signed-up user account
+ */
+export async function approveUserAction(userId: string | number) {
+  const r = await cmsFetch(`/users/${encodeURIComponent(String(userId))}/approve`, { method: "POST" });
+  if (r.success) safeRevalidate("/dashboard/users");
+  return { success: r.success, error: r.error };
+}
+
+/**
+ * Server Action: Enable or disable the first-time simulation demo for a user
+ */
+export async function setUserSimulationAction(userId: string | number, enabled: boolean) {
+  const r = await cmsFetch(`/users/${encodeURIComponent(String(userId))}/simulation`, {
+    method: "POST",
+    body: { enabled },
+  });
+  if (r.success) safeRevalidate("/dashboard/users");
+  return { success: r.success, error: r.error };
+}
+
+/**
  * Server Action: Delete user permanently
  */
 export async function deleteUserAction(userId: string | number) {

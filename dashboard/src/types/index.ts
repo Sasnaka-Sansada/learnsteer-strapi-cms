@@ -1,5 +1,6 @@
 export type UserRole =
   | "Super Administrator"
+  | "Administrator"
   | "Content Approver"
   | "Content Creator"
   | "student";
@@ -21,7 +22,9 @@ export interface User {
   role: UserRole;
   avatar?: string | null;
   permissions?: AdminPermission[];
-  status: "Active" | "Inactive";
+  status: "Active" | "Inactive" | "Pending";
+  approvalStatus?: "approved" | "pending" | "rejected";
+  simulationCompleted?: boolean;
   department?: string | null;
   contentCount?: number;
   lastActive: string;
@@ -46,7 +49,7 @@ export type ContentType =
   | "Narrative Chapter";
 
 export type ContentCategory =
-  | "Physical Science"
+  | "Bio Science"
   | "Biological Science"
   | "Combined Mathematics"
   | "Information Technology"

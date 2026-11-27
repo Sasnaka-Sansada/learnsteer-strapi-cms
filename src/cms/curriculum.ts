@@ -135,6 +135,8 @@ function mapQuiz(q: Row, published: boolean) {
     releaseDate: iso(q.releaseDate),
     endDate: iso(q.endDate),
     markingSchemeUrl: publicUrl(q.markingScheme?.url) || q.markingSchemeUrl || null,
+    wiwarana: q.wiwarana || '',
+    wiwaranaUrl: publicUrl(q.wiwaranaPdf?.url) || q.wiwaranaUrl || null,
     isVisible: published,
     createdAt: iso(q.createdAt),
     updatedAt: iso(q.updatedAt),
@@ -157,7 +159,7 @@ export async function getHierarchy(strapi: Core.Strapi) {
     strapi.db.query(QUIZ).findMany({
       where: { publishedAt: null },
       orderBy: [{ createdAt: 'desc' }],
-      populate: { unit: { select: ['id'] }, subject: { select: ['id'] }, markingScheme: true },
+      populate: { unit: { select: ['id'] }, subject: { select: ['id'] }, markingScheme: true, wiwaranaPdf: true },
     }) as Promise<Row[]>,
     publishedDocIds(strapi, LESSON),
     publishedDocIds(strapi, QUIZ),
@@ -255,7 +257,13 @@ export async function getQuizzes(strapi: Core.Strapi) {
     strapi.db.query(QUIZ).findMany({
       where: { publishedAt: null },
       orderBy: [{ createdAt: 'desc' }],
-      populate: { subject: { select: ['id'] }, unit: { select: ['id'] }, questions: { populate: { options: true } } },
+      populate: {
+        subject: { select: ['id'] },
+        unit: { select: ['id'] },
+        markingScheme: true,
+        wiwaranaPdf: true,
+        questions: { populate: { image: true, wiwaranaImage: true, options: true } },
+      },
     }) as Promise<Row[]>,
     publishedDocIds(strapi, QUIZ),
   ]);
@@ -268,8 +276,9 @@ export async function getQuizzes(strapi: Core.Strapi) {
         quizId: q.id,
         type: qq.type,
         textMarkdown: qq.text,
-        imageUrl: qq.imageUrl,
-        explanation: qq.explanation,
+        imageUrl: publicUrl(qq.image?.url) || qq.imageUrl || null,
+        explanation: qq.explanation || '',
+        wiwaranaImageUrl: publicUrl(qq.wiwaranaImage?.url) || qq.wiwaranaImageUrl || null,
         unitName: qq.unitName,
         points: qq.points,
         orderIndex: qq.order ?? 0,
@@ -298,7 +307,7 @@ async function streamForGrade(strapi: Core.Strapi, gradeId?: string): Promise<st
     const match = rows.find((r) => `stream-${slug(r.stream || '')}` === gradeId);
     if (match) return match.stream;
   }
-  return 'Physical Science';
+  return 'Bio Science';
 }
 
 export async function createSubject(strapi: Core.Strapi, s: CmsSession, input: Row) {
@@ -376,6 +385,49 @@ function lessonData(u: Row): Row {
   return d;
 }
 
+/** Index of the note section that mirrors bodyHtml ("Lesson Content"); the rest are sub-topics. */
+function bodyNoteIndex(notes: Row[]): number {
+  const named = notes.findIndex((n) => n.sectionType === 'html' && n.title === 'Lesson Content');
+  return named >= 0 ? named : notes.findIndex((n) => n.sectionType === 'html');
+}
+
+const SECTION_TYPES = ['text', 'tip', 'phase', 'html', 'image'];
+
+/**
+ * Rebuilds a lesson's notes from the editor: the body section first, then the
+ * sub-topics in the given order. Existing sections keep their id and image.
+ */
+function notesFromSections(existing: Row[], bodyHtml: string, sections: Row[]): Row[] {
+  const byId = new Map(existing.map((n) => [Number(n.id), n]));
+  const bi = bodyNoteIndex(existing);
+  const body = bi >= 0 ? existing[bi] : null;
+  const out: Row[] = [
+    {
+      ...(body ? { id: body.id } : {}),
+      title: 'Lesson Content',
+      sectionType: 'html',
+      content: bodyHtml || '<p></p>',
+      image: body?.image?.id ?? null,
+      imageUrl: body?.imageUrl ?? null,
+      order: 0,
+    },
+  ];
+  sections.forEach((sec, i) => {
+    const prev = sec?.id != null ? byId.get(Number(sec.id)) : undefined;
+    if (prev && body && prev.id === body.id) return;
+    out.push({
+      ...(prev ? { id: prev.id } : {}),
+      title: String(sec?.title || '').trim().slice(0, 255) || `Sub-topic ${i + 1}`,
+      sectionType: SECTION_TYPES.includes(sec?.sectionType) ? sec.sectionType : 'html',
+      content: String(sec?.content ?? '').trim() || '<p></p>',
+      image: prev?.image?.id ?? null,
+      imageUrl: sec?.imageUrl !== undefined ? sec.imageUrl || null : prev?.imageUrl ?? null,
+      order: i + 1,
+    });
+  });
+  return out;
+}
+
 /** Keeps the "Lesson Content" html note section in step with bodyHtml (the student app reads notes). */
 function notesWithBody(existing: Row[], bodyHtml: string): Row[] {
   const notes = existing.map((n) => ({
@@ -387,7 +439,8 @@ function notesWithBody(existing: Row[], bodyHtml: string): Row[] {
     order: n.order,
     imageUrl: n.imageUrl,
   }));
-  const html = notes.find((n) => n.sectionType === 'html');
+  const bi = bodyNoteIndex(notes);
+  const html = bi >= 0 ? notes[bi] : undefined;
   if (html) html.content = bodyHtml;
   else if (bodyHtml) notes.push({ title: 'Lesson Content', sectionType: 'html', content: bodyHtml, order: 1 } as any);
   return notes;
@@ -507,9 +560,11 @@ export async function createLesson(strapi: Core.Strapi, s: CmsSession, input: Ro
       authorName: s.name,
       authorEmail: input.authorEmail || s.email,
       reviewStatus: target.reviewStatus || 'draft',
-      notes: bodyHtml || input.summary
-        ? [{ title: 'Lesson Content', sectionType: 'html', content: bodyHtml || input.summary, order: 1 }]
-        : [],
+      notes: Array.isArray(input.noteSections)
+        ? notesFromSections([], bodyHtml || input.summary || '', input.noteSections)
+        : bodyHtml || input.summary
+          ? [{ title: 'Lesson Content', sectionType: 'html', content: bodyHtml || input.summary, order: 0 }]
+          : [],
     } as any,
   });
   if (target.publish && approver) {
@@ -547,7 +602,20 @@ export async function updateLesson(strapi: Core.Strapi, s: CmsSession, id: numbe
   const current = lessonStatus(draft.reviewStatus, wasPublished);
   if (u.status && u.status === current) target = {};
 
-  const contentChanged = CONTENT_FIELDS.some((f) => data[f] !== undefined && JSON.stringify(data[f]) !== JSON.stringify(draft[f]));
+  let newNotes: Row[] | undefined;
+  if (Array.isArray(u.noteSections)) {
+    newNotes = notesFromSections(draft.notes || [], u.bodyHtml ?? draft.bodyHtml ?? '', u.noteSections);
+  } else if (u.bodyHtml !== undefined) {
+    newNotes = notesWithBody(draft.notes || [], u.bodyHtml || '');
+  }
+  const noteKey = (n: Row) => [n.title, n.sectionType, n.content, n.imageUrl ?? null];
+  const notesChanged =
+    Array.isArray(u.noteSections) &&
+    JSON.stringify((newNotes || []).map(noteKey)) !==
+      JSON.stringify([...(draft.notes || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map(noteKey));
+
+  const contentChanged =
+    notesChanged || CONTENT_FIELDS.some((f) => data[f] !== undefined && JSON.stringify(data[f]) !== JSON.stringify(draft[f]));
   if (!approver && contentChanged && draft.reviewStatus === 'approved' && !target.reviewStatus) {
     // Editing an approved/live lesson sends it back for review; the live copy stays until re-approved.
     target = { reviewStatus: 'in_review' };
@@ -558,7 +626,7 @@ export async function updateLesson(strapi: Core.Strapi, s: CmsSession, id: numbe
     data.reviewer = s.name;
     data.reviewerEmail = s.email;
   }
-  if (u.bodyHtml !== undefined) data.notes = notesWithBody(draft.notes || [], u.bodyHtml || '');
+  if (newNotes) data.notes = newNotes;
 
   if (Object.keys(data).length > 0) {
     await strapi.documents(LESSON).update({ documentId: draft.documentId, data: data as any });
@@ -616,17 +684,106 @@ export async function createQuiz(strapi: Core.Strapi, s: CmsSession, input: Row)
       title: input.title,
       description: input.summary || '',
       medium: subject?.medium || 'Sinhala',
-      streams: [subject?.stream || 'Physical Science'],
+      streams: [subject?.stream || 'Bio Science'],
       subject: subject?.documentId,
       unit: unit?.documentId,
       isMock: input.type === 'Mid-Term Exam' || input.type === 'Final Exam',
       durationMin: Number(input.durationMinutes) || 45,
+      wiwarana: String(input.wiwarana || ''),
+      wiwaranaUrl: input.wiwaranaUrl ? String(input.wiwaranaUrl).slice(0, 500) : null,
     } as any,
   });
   if (input.status === 'Published' && canApproveContent(s)) {
     await strapi.documents(QUIZ).publish({ documentId: doc.documentId });
   }
   return { id: doc.id, documentId: doc.documentId, title: doc.title };
+}
+
+const QUESTION_TYPES = ['mcq', 'essay', 'short_answer'];
+
+/**
+ * Saves a quiz from the dashboard quiz builder: details plus the full list of
+ * questions (replaced as a whole, in the given order). `publish: true` makes it
+ * live (approvers only); `publish: false` takes it offline.
+ */
+export async function updateQuiz(strapi: Core.Strapi, s: CmsSession, id: number | string, input: Row) {
+  if (!canDirectlyEdit(s) && !canApproveContent(s)) forbid();
+  const draft = await draftRow(strapi, QUIZ, id);
+  const data: Row = {};
+
+  if (canDirectlyEdit(s)) {
+    if (input.title !== undefined) {
+      const title = String(input.title || '').trim();
+      if (!title) throw new errors.ValidationError('Quiz title is required.');
+      data.title = title.slice(0, 255);
+    }
+    if (input.description !== undefined) data.description = String(input.description || '');
+    if (input.wiwarana !== undefined) data.wiwarana = String(input.wiwarana || '');
+    if (input.wiwaranaUrl !== undefined) data.wiwaranaUrl = input.wiwaranaUrl ? String(input.wiwaranaUrl).slice(0, 500) : null;
+    if (input.durationMin !== undefined) data.durationMin = Math.max(0, Number(input.durationMin) || 0);
+    if (input.isMock !== undefined) data.isMock = !!input.isMock;
+    if (input.unitId !== undefined) {
+      const unit = input.unitId
+        ? ((await strapi.db.query(UNIT).findOne({ where: { id: Number(input.unitId) }, populate: { subject: true } })) as Row | null)
+        : null;
+      data.unit = unit?.documentId ?? null;
+      if (unit?.subject) data.subject = unit.subject.documentId;
+    }
+    if (Array.isArray(input.questions)) {
+      data.questions = input.questions.map((q: Row, i: number) => {
+        const type = QUESTION_TYPES.includes(q?.type) ? q.type : 'mcq';
+        const text = String(q?.text || '').trim();
+        if (!text) throw new errors.ValidationError(`Question ${i + 1} has no text.`);
+        const options =
+          type === 'mcq'
+            ? (Array.isArray(q.options) ? q.options : [])
+                .filter((o: Row) => String(o?.text || '').trim() || o?.imageUrl)
+                .map((o: Row, j: number) => ({
+                  label: String.fromCharCode(65 + j),
+                  text: String(o.text || '').trim(),
+                  imageUrl: o.imageUrl || null,
+                  isCorrect: !!o.isCorrect,
+                }))
+            : [];
+        if (type === 'mcq') {
+          if (options.length < 2) throw new errors.ValidationError(`Question ${i + 1} needs at least 2 answer options.`);
+          if (!options.some((o: Row) => o.isCorrect)) {
+            throw new errors.ValidationError(`Question ${i + 1} needs a correct answer.`);
+          }
+        }
+        return {
+          type,
+          text,
+          explanation: String(q?.explanation || ''),
+          imageUrl: q?.imageUrl || null,
+          wiwaranaImageUrl: q?.wiwaranaImageUrl || null,
+          unitName: q?.unitName ? String(q.unitName).slice(0, 150) : null,
+          points: Math.max(0, Number(q?.points ?? 1) || 0),
+          order: i,
+          options,
+        };
+      });
+    }
+  }
+
+  if (Object.keys(data).length > 0) {
+    await strapi.documents(QUIZ).update({ documentId: draft.documentId, data: data as any });
+  }
+
+  let published = await isPublished(strapi, QUIZ, draft.documentId);
+  if (input.publish === true) {
+    if (!canApproveContent(s)) forbid('Only Content Approvers can publish quizzes.');
+    await strapi.documents(QUIZ).publish({ documentId: draft.documentId });
+    published = true;
+  } else if (input.publish === false && published) {
+    if (!canApproveContent(s)) forbid('Only Content Approvers can unpublish quizzes.');
+    await strapi.documents(QUIZ).unpublish({ documentId: draft.documentId });
+    published = false;
+  } else if (published && data.questions && canApproveContent(s)) {
+    // Approver edits to a live quiz go live straight away, like lessons.
+    await strapi.documents(QUIZ).publish({ documentId: draft.documentId });
+  }
+  return { id: draft.id, isVisible: published };
 }
 
 export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: string, id: number | string) {

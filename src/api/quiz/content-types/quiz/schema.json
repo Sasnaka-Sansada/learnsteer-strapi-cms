@@ -81,6 +81,21 @@
     "markingSchemeUrl": {
       "type": "string",
       "maxLength": 500
+    },
+    "wiwarana": {
+      "type": "richtext"
+    },
+    "wiwaranaPdf": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "files",
+        "images"
+      ]
+    },
+    "wiwaranaUrl": {
+      "type": "string",
+      "maxLength": 500
     }
   }
 }

@@ -17,7 +17,7 @@ export async function proxy(request: NextRequest) {
     return res;
   }
 
-  if ((pathname === "/login" || pathname === "/") && isAuthenticated) {
+  if (pathname === "/" && isAuthenticated) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

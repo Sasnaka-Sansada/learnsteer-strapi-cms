@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { Pool, PoolClient } from 'pg';
+import { resolveBackendDb } from '../db-target';
 
 /**
  * Student-platform bridge: writes PUBLISHED content from Strapi into the
@@ -34,13 +35,15 @@ const SYNCED = new Set([SUBJECT, UNIT, LESSON, QUIZ, PAST_PAPER, REVISION]);
 let pool: Pool | null = null;
 const columnCache = new Map<string, Set<string>>();
 
-export const syncEnabled = () => process.env.STUDENT_SYNC_ENABLED === 'true' && !!process.env.STUDENT_DB_URL;
+export const syncEnabled = () =>
+  process.env.STUDENT_SYNC_ENABLED === 'true' && !!resolveBackendDb().connectionString;
 
 /** The student-DB connection pool (exported for scripts/tests). */
 export function getPool(): Pool {
   if (!pool) {
-    const ssl = process.env.STUDENT_DB_SSL === 'false' ? false : { rejectUnauthorized: process.env.STUDENT_DB_SSL_REJECT_UNAUTHORIZED !== 'false' };
-    pool = new Pool({ connectionString: process.env.STUDENT_DB_URL, ssl, max: 3, idleTimeoutMillis: 30_000 });
+    const cfg = resolveBackendDb();
+    const ssl = cfg.ssl ? { rejectUnauthorized: cfg.rejectUnauthorized } : false;
+    pool = new Pool({ connectionString: cfg.connectionString, ssl, max: 3, idleTimeoutMillis: 30_000 });
   }
   return pool;
 }
@@ -243,7 +246,8 @@ async function syncQuiz(strapi: Core.Strapi, c: PoolClient, documentId: string) 
     subject: true,
     unit: true,
     markingScheme: true,
-    questions: { populate: { image: true, options: { populate: ['image'] } } },
+    wiwaranaPdf: true,
+    questions: { populate: { image: true, wiwaranaImage: true, options: { populate: ['image'] } } },
   });
   if (!qz) {
     const v = await anyVersion(strapi, QUIZ, documentId);
@@ -262,7 +266,9 @@ async function syncQuiz(strapi: Core.Strapi, c: PoolClient, documentId: string) 
     duration_min: qz.durationMin ?? 0,
     release_date: qz.releaseDate,
     end_date: qz.endDate,
-    marking_scheme_url: fileUrl(qz.markingScheme, qz.markingSchemeUrl),
+    marking_scheme_url: fileUrl(qz.markingScheme, qz.markingSchemeUrl) || fileUrl(qz.wiwaranaPdf, qz.wiwaranaUrl),
+    wiwarana: qz.wiwarana || null,
+    wiwarana_url: fileUrl(qz.wiwaranaPdf, qz.wiwaranaUrl),
     is_visible: true,
     is_deleted: false,
     updated_at: new Date(),
@@ -284,6 +290,7 @@ async function syncQuiz(strapi: Core.Strapi, c: PoolClient, documentId: string) 
       text_markdown: q.text || '',
       image_url: fileUrl(q.image, q.imageUrl),
       explanation: q.explanation,
+      wiwarana_image_url: fileUrl(q.wiwaranaImage, q.wiwaranaImageUrl),
       unit_name: q.unitName,
       points: q.points ?? 1,
       order_index: q.order ?? 0,

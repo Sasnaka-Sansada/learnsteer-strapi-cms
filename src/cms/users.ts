@@ -1,8 +1,8 @@
 import type { Core } from '@strapi/strapi';
 import { verifySession } from './session';
 
-/** Old CMS role names, as the dashboard UI uses them. */
-export type CmsRole = 'Super Administrator' | 'Content Approver' | 'Content Creator';
+/** 4-tier CMS role model: Super Administrator > Administrator > Content Approver > Content Creator. */
+export type CmsRole = 'Super Administrator' | 'Administrator' | 'Content Approver' | 'Content Creator';
 export type CmsPermission =
   | 'accounts_management'
   | 'admin_account_creation'
@@ -16,9 +16,10 @@ export const ALL_PERMISSIONS: CmsPermission[] = [
   'curriculum_levels_creation',
 ];
 
-/** Strapi admin role code <-> old CMS role name. */
+/** Strapi admin role code <-> CMS role name. Administrator uses strapi-editor + roleOverride='Administrator'. */
 export const ROLE_CODES: Record<CmsRole, string> = {
   'Super Administrator': 'strapi-super-admin',
+  Administrator: 'strapi-editor',
   'Content Approver': 'strapi-editor',
   'Content Creator': 'strapi-author',
 };
@@ -44,11 +45,22 @@ export interface CmsSession {
   avatar?: string | null;
   permissions: CmsPermission[];
   department: string;
+  simulationCompleted: boolean;
 }
 
-export function roleOf(user: AdminUserRow): CmsRole {
+export type StaffProfile = {
+  avatar?: string | null;
+  department?: string | null;
+  permissions?: unknown;
+  roleOverride?: 'Administrator' | null;
+  approvalStatus?: 'approved' | 'pending' | 'rejected' | null;
+  simulationCompleted?: boolean | null;
+};
+
+export function roleOf(user: AdminUserRow, profile?: StaffProfile): CmsRole {
   const codes = new Set((user.roles || []).map((r) => r.code));
   if (codes.has('strapi-super-admin')) return 'Super Administrator';
+  if (profile?.roleOverride === 'Administrator') return 'Administrator';
   if (codes.has('strapi-editor')) return 'Content Approver';
   return 'Content Creator';
 }
@@ -63,17 +75,15 @@ export function splitName(name: string): { firstname: string; lastname: string |
   return { firstname: parts[0] || name.trim(), lastname: parts.slice(1).join(' ') || null };
 }
 
-type Profile = { avatar?: string | null; department?: string | null; permissions?: unknown };
-
-export async function getProfiles(strapi: Core.Strapi, ids: number[]): Promise<Map<number, Profile>> {
+export async function getProfiles(strapi: Core.Strapi, ids: number[]): Promise<Map<number, StaffProfile>> {
   if (ids.length === 0) return new Map();
   const rows = (await strapi.db.query('api::staff-profile.staff-profile').findMany({
     where: { adminUserId: { $in: ids } },
-  })) as (Profile & { adminUserId: number })[];
+  })) as (StaffProfile & { adminUserId: number })[];
   return new Map(rows.map((r) => [r.adminUserId, r]));
 }
 
-export async function upsertProfile(strapi: Core.Strapi, adminUserId: number, data: Profile) {
+export async function upsertProfile(strapi: Core.Strapi, adminUserId: number, data: StaffProfile) {
   const q = strapi.db.query('api::staff-profile.staff-profile');
   const existing = await q.findOne({ where: { adminUserId } });
   if (existing) {
@@ -84,19 +94,19 @@ export async function upsertProfile(strapi: Core.Strapi, adminUserId: number, da
   }
 }
 
-export function permissionsFor(role: CmsRole, profile?: Profile): CmsPermission[] {
+export function permissionsFor(role: CmsRole, profile?: StaffProfile): CmsPermission[] {
   const stored = Array.isArray(profile?.permissions)
     ? (profile!.permissions as string[]).filter((p): p is CmsPermission => ALL_PERMISSIONS.includes(p as CmsPermission))
     : null;
-  if (stored) return stored;
-  // No profile yet: Super Admins get every permission, like the first admin of the old CMS.
+  if (stored && stored.length > 0) return stored;
   if (role === 'Super Administrator') return [...ALL_PERMISSIONS];
+  if (role === 'Administrator') return ['accounts_management', 'approve_contents', 'curriculum_levels_creation'];
   if (role === 'Content Approver') return ['approve_contents'];
   return [];
 }
 
-export function toSession(user: AdminUserRow, profile?: Profile): CmsSession {
-  const role = roleOf(user);
+export function toSession(user: AdminUserRow, profile?: StaffProfile): CmsSession {
+  const role = roleOf(user, profile);
   return {
     userId: user.id,
     email: user.email,
@@ -105,28 +115,43 @@ export function toSession(user: AdminUserRow, profile?: Profile): CmsSession {
     avatar: profile?.avatar ?? null,
     permissions: permissionsFor(role, profile),
     department: profile?.department || 'Academic Operations',
+    simulationCompleted: Boolean(profile?.simulationCompleted),
   };
 }
 
-// ---- permission checks (same rules as the old CMS's src/lib/permissions.ts) ----
+// ---- permission checks ----
 export const canManageUsers = (s: CmsSession) =>
-  s.role === 'Super Administrator' && s.permissions.includes('accounts_management');
+  (s.role === 'Super Administrator' && s.permissions.includes('accounts_management')) || s.role === 'Administrator';
+
 export const canCreateAdmins = (s: CmsSession) =>
   s.role === 'Super Administrator' && s.permissions.includes('admin_account_creation');
-export const canDirectlyEdit = (s: CmsSession) => s.role === 'Super Administrator' || s.role === 'Content Creator';
+
+/** Super Admins can manage all roles; Administrators can manage Creators and Approvers only. */
+export const canManageTargetRole = (actor: CmsSession, targetRole: CmsRole): boolean => {
+  if (actor.role === 'Super Administrator') return true;
+  if (actor.role === 'Administrator') {
+    return targetRole === 'Content Creator' || targetRole === 'Content Approver';
+  }
+  return false;
+};
+
+/** All 4 roles (including Content Approver and Administrator) can create & edit content. */
+export const canDirectlyEdit = (s: CmsSession) =>
+  s.role === 'Super Administrator' ||
+  s.role === 'Administrator' ||
+  s.role === 'Content Approver' ||
+  s.role === 'Content Creator';
+
+/** Creators CANNOT approve; Approvers, Administrators, and Super Admins CAN. */
 export const canApproveContent = (s: CmsSession) =>
-  s.role === 'Content Approver' || (s.role === 'Super Administrator' && s.permissions.includes('approve_contents'));
+  s.role === 'Content Approver' ||
+  s.role === 'Administrator' ||
+  (s.role === 'Super Administrator' && s.permissions.includes('approve_contents'));
 
 export async function loadAdminUser(strapi: Core.Strapi, id: number): Promise<AdminUserRow | null> {
   return (await strapi.db.query('admin::user').findOne({ where: { id }, populate: ['roles'] })) as AdminUserRow | null;
 }
 
-/**
- * Route middleware for /api/cms/*: checks the dashboard session token and puts
- * the admin user on ctx.state.user, exactly where Strapi's own admin auth puts
- * it. That way src/review-workflow.ts applies the same Author/Editor rules to
- * the dashboard as to the Strapi admin panel.
- */
 export function cmsAuth(strapi: Core.Strapi) {
   return async (ctx: any, next: () => Promise<unknown>) => {
     const header: string = ctx.request.header.authorization || '';

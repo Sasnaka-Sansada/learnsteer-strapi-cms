@@ -8,7 +8,7 @@ import { ContentStatusSchema, TargetDifficultySchema } from "./index";
 export const SubjectSchema = z.object({
   name: z.string().min(2, "Subject name must be at least 2 characters"),
   code: z.string().min(2, "Subject code is required (e.g. PHY-AL)"),
-  stream: z.string().min(2, "Academic stream is required (e.g. Physical Science)"),
+  stream: z.string().min(2, "Academic stream is required (e.g. Bio Science)"),
   medium: z.string().default("Sinhala"),
   icon: z.string().optional(),
   color: z.string().optional(),

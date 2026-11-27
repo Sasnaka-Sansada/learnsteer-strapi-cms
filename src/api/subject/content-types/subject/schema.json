@@ -5,7 +5,7 @@
     "singularName": "subject",
     "pluralName": "subjects",
     "displayName": "Subject",
-    "description": "An A/L subject within a stream, e.g. Chemistry (Physical Science)."
+    "description": "An A/L subject within a stream, e.g. Biology (Bio Science)."
   },
   "options": {
     "draftAndPublish": false

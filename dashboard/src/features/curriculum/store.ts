@@ -73,9 +73,31 @@ interface CurriculumState {
   addCourse: (input: CourseFormInput) => CourseSubject;
   addModule: (input: ModuleFormInput) => CurriculumModule;
   addUnit: (input: UnitFormInput) => CurriculumUnit;
-  addLesson: (input: LessonFormInput, author: User) => CurriculumLesson;
+  addLesson: (
+    input: LessonFormInput & {
+      noteSections?: Array<{
+        id?: number;
+        title: string;
+        sectionType?: "html" | "text" | "tip" | "phase" | "image";
+        content: string;
+        imageUrl?: string | null;
+      }>;
+    },
+    author: User
+  ) => CurriculumLesson;
   addExam: (input: ExamFormInput, author: User) => CurriculumExam;
-  updateLesson: (lessonId: string | number, updates: Partial<CurriculumLesson>) => void;
+  updateLesson: (
+    lessonId: string | number,
+    updates: Partial<CurriculumLesson> & {
+      noteSections?: Array<{
+        id?: number;
+        title: string;
+        sectionType?: "html" | "text" | "tip" | "phase" | "image";
+        content: string;
+        imageUrl?: string | null;
+      }>;
+    }
+  ) => void;
   findLessonById: (lessonId: string | number) => {
     lesson: CurriculumLesson;
     gradeId: string | number;
@@ -181,7 +203,7 @@ export const useCurriculumStore = create<CurriculumState>()(
       gradeId: input.gradeId,
       name: input.name,
       code: input.code.toUpperCase(),
-      stream: "Physical Science",
+      stream: "Bio Science",
       medium: "Sinhala",
       iconName: input.iconName || "BookOpen",
       leadEducator: input.leadEducator,
@@ -582,6 +604,7 @@ export const useCurriculumStore = create<CurriculumState>()(
       isLocked: updates.isLocked,
       summary: updates.summary,
       bodyHtml: updates.bodyHtml,
+      noteSections: updates.noteSections,
       targetDifficulty: updates.targetDifficulty,
       reviewer: updates.reviewer,
       reviewerEmail: updates.reviewerEmail,

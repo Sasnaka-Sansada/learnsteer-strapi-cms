@@ -8,10 +8,12 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   checkSession: () => Promise<void>;
+  setCurrentUser: (user: User | null) => void;
   login: (credentials: { email: string; password: string }) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   // RBAC Permission helpers
   isSuperAdmin: () => boolean;
+  isAdmin: () => boolean;
   isApprover: () => boolean;
   isCreator: () => boolean;
   canManageUsers: () => boolean;
@@ -27,6 +29,8 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
       isLoading: false,
 
+      setCurrentUser: (user) => set({ currentUser: user, isAuthenticated: Boolean(user) }),
+
       checkSession: async () => {
         set({ isLoading: true });
         try {
@@ -41,6 +45,7 @@ export const useAuthStore = create<AuthState>()(
               department: session.department || "Academic Operations",
               permissions: session.permissions || [],
               avatar: session.avatar,
+              simulationCompleted: session.simulationCompleted ?? false,
               createdAt: "",
               lastActive: "—",
             };
@@ -69,6 +74,7 @@ export const useAuthStore = create<AuthState>()(
               department: res.user.department || "Academic Operations",
               permissions: res.user.permissions || [],
               avatar: res.user.avatar,
+              simulationCompleted: res.user.simulationCompleted ?? false,
               createdAt: "",
               lastActive: "—",
             };
@@ -93,6 +99,10 @@ export const useAuthStore = create<AuthState>()(
         return get().currentUser?.role === "Super Administrator";
       },
 
+      isAdmin: () => {
+        return get().currentUser?.role === "Administrator";
+      },
+
       isApprover: () => {
         return get().currentUser?.role === "Content Approver";
       },
@@ -103,22 +113,37 @@ export const useAuthStore = create<AuthState>()(
 
       canManageUsers: () => {
         const user = get().currentUser;
-        return user?.role === "Super Administrator" && !!user?.permissions?.includes("accounts_management");
+        return (
+          user?.role === "Administrator" ||
+          (user?.role === "Super Administrator" && !!user?.permissions?.includes("accounts_management"))
+        );
       },
 
       canDirectlyEdit: () => {
         const role = get().currentUser?.role;
-        return role === "Super Administrator" || role === "Content Creator";
+        return (
+          role === "Super Administrator" ||
+          role === "Administrator" ||
+          role === "Content Approver" ||
+          role === "Content Creator"
+        );
       },
 
       canApproveContent: () => {
         const user = get().currentUser;
-        return user?.role === "Content Approver" || (user?.role === "Super Administrator" && !!user?.permissions?.includes("approve_contents"));
+        return (
+          user?.role === "Content Approver" ||
+          user?.role === "Administrator" ||
+          (user?.role === "Super Administrator" && !!user?.permissions?.includes("approve_contents"))
+        );
       },
 
       canCreateCurriculumLevels: () => {
         const user = get().currentUser;
-        return user?.role === "Super Administrator" && !!user?.permissions?.includes("curriculum_levels_creation");
+        return (
+          user?.role === "Administrator" ||
+          (user?.role === "Super Administrator" && !!user?.permissions?.includes("curriculum_levels_creation"))
+        );
       },
     }),
     {

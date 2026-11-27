@@ -25,9 +25,10 @@ const deniedTypes = [
 
 const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Plugin => {
   const smtpPort = env.int('SMTP_PORT', 465);
-  // Cloudflare R2 (S3-compatible). When R2_BUCKET is not set, uploads stay on
-  // the local disk (public/uploads), which is fine for development only.
-  const useR2 = !!env('R2_BUCKET');
+  // Azure Blob Storage (primary cloud media storage). Falls back to Cloudflare R2
+  // if R2_BUCKET is set, or local disk (public/uploads) for local development.
+  const useAzureBlob = !!env('STORAGE_ACCOUNT') && !!env('STORAGE_ACCOUNT_KEY');
+  const useR2 = !useAzureBlob && !!env('R2_BUCKET');
 
   return {
     'users-permissions': {
@@ -60,28 +61,41 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Plugin =>
       : {},
     upload: {
       config: {
-        ...(useR2
+        ...(useAzureBlob
           ? {
-              provider: 'aws-s3',
+              provider: 'strapi-provider-upload-azure-storage',
               providerOptions: {
-                // Public bucket URL (r2.dev or a custom domain like cdn.learnsteer.lk)
-                baseUrl: env('R2_PUBLIC_URL'),
-                s3Options: {
-                  endpoint: `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
-                  region: 'auto',
-                  forcePathStyle: true,
-                  credentials: {
-                    accessKeyId: env('R2_ACCESS_KEY_ID'),
-                    secretAccessKey: env('R2_SECRET_ACCESS_KEY'),
-                  },
-                  params: {
-                    Bucket: env('R2_BUCKET'),
+                authType: 'default',
+                account: env('STORAGE_ACCOUNT'),
+                accountKey: env('STORAGE_ACCOUNT_KEY'),
+                serviceBaseURL: env('STORAGE_URL', `https://${env('STORAGE_ACCOUNT')}.blob.core.windows.net`),
+                containerName: env('STORAGE_CONTAINER_NAME', 'media'),
+                defaultPath: env('STORAGE_DEFAULT_PATH', 'uploads'),
+                ...(env('STORAGE_CDN_URL') ? { cdnBaseURL: env('STORAGE_CDN_URL') } : {}),
+              },
+            }
+          : useR2
+            ? {
+                provider: 'aws-s3',
+                providerOptions: {
+                  // Public bucket URL (r2.dev or a custom domain like cdn.learnsteer.lk)
+                  baseUrl: env('R2_PUBLIC_URL'),
+                  s3Options: {
+                    endpoint: `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
+                    region: 'auto',
+                    forcePathStyle: true,
+                    credentials: {
+                      accessKeyId: env('R2_ACCESS_KEY_ID'),
+                      secretAccessKey: env('R2_SECRET_ACCESS_KEY'),
+                    },
+                    params: {
+                      Bucket: env('R2_BUCKET'),
+                    },
                   },
                 },
-              },
-              actionOptions: { upload: {}, uploadStream: {}, delete: {} },
-            }
-          : {}),
+                actionOptions: { upload: {}, uploadStream: {}, delete: {} },
+              }
+            : {}),
         security: {
           allowedTypes: allowedMediaTypes,
           deniedTypes,

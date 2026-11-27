@@ -9,7 +9,48 @@ import { AUTH_COOKIE_NAME } from "@/lib/session-token";
  * roles, the review workflow, PDF rules and the student-platform sync.
  */
 
-export const STRAPI_URL = (process.env.STRAPI_URL || "http://localhost:1337").replace(/\/$/, "");
+export type DbProjectionTarget = "prod" | "staging";
+export const DB_TARGET_COOKIE_NAME = "ls_db_target";
+
+export function isAzureCloud(): boolean {
+  const override = process.env.APP_RUNTIME?.trim().toLowerCase();
+  if (override === "azure") return true;
+  if (override === "local") return false;
+  return Boolean(process.env.CONTAINER_APP_NAME || process.env.WEBSITE_SITE_NAME);
+}
+
+const cleanUrl = (u?: string) => (u || "").trim().replace(/\/$/, "");
+
+export function getProdStrapiUrl(): string {
+  return cleanUrl(process.env.STRAPI_PROD_URL || process.env.STRAPI_URL || "http://localhost:1337");
+}
+
+export function getStagingStrapiUrl(): string {
+  return cleanUrl(process.env.STRAPI_STAGING_URL || (!isAzureCloud() ? process.env.STRAPI_URL || "http://localhost:1337" : ""));
+}
+
+/**
+ * Resolves the active DB projection target:
+ * - Local runtime: ALWAYS 'staging'.
+ * - Azure Cloud: defaults to 'prod', switchable to 'staging' by Super Admin via httpOnly cookie.
+ */
+export async function getActiveDbTarget(): Promise<DbProjectionTarget> {
+  if (!isAzureCloud()) return "staging";
+  const cookieVal = (await cookies()).get(DB_TARGET_COOKIE_NAME)?.value;
+  if (cookieVal === "staging" && getStagingStrapiUrl()) return "staging";
+  return "prod";
+}
+
+export async function getActiveStrapiUrl(overrideTarget?: DbProjectionTarget): Promise<string> {
+  const target = overrideTarget ?? (await getActiveDbTarget());
+  if (target === "staging") {
+    const staging = getStagingStrapiUrl();
+    if (staging) return staging;
+  }
+  return getProdStrapiUrl();
+}
+
+export const STRAPI_URL = getProdStrapiUrl();
 
 export class CmsApiError extends Error {
   constructor(message: string, public status: number) {
@@ -26,7 +67,7 @@ async function token(): Promise<string | undefined> {
 /** Raw call. Never throws on HTTP errors; returns Strapi's { success, data, error } body. */
 export async function cmsFetch<T = unknown>(
   path: string,
-  init: { method?: string; body?: unknown; auth?: boolean; form?: FormData } = {}
+  init: { method?: string; body?: unknown; auth?: boolean; form?: FormData; target?: DbProjectionTarget } = {}
 ): Promise<CmsResult<T> & { status: number }> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (init.auth !== false) {
@@ -40,8 +81,9 @@ export async function cmsFetch<T = unknown>(
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(init.body);
   }
+  const baseUrl = await getActiveStrapiUrl(init.target);
   try {
-    const res = await fetch(`${STRAPI_URL}/api/cms${path}`, {
+    const res = await fetch(`${baseUrl}/api/cms${path}`, {
       method: init.method || "GET",
       headers,
       body,

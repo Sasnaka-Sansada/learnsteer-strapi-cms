@@ -38,7 +38,9 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
 
   const currentUser = sessionRes;
   const isSuperAdmin = currentUser?.role === "Super Administrator";
-  const hasAccountsManagement = isSuperAdmin && currentUser?.permissions?.includes("accounts_management");
+  const isAdmin = currentUser?.role === "Administrator";
+  const hasAccountsManagement =
+    isAdmin || (isSuperAdmin && currentUser?.permissions?.includes("accounts_management"));
 
   let users = usersRes.data ?? [];
 
@@ -99,6 +101,7 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
                         <TableHead className="text-xs font-semibold">Role</TableHead>
                         <TableHead className="text-xs font-semibold">Department</TableHead>
                         <TableHead className="text-xs font-semibold">Status</TableHead>
+                        <TableHead className="text-xs font-semibold">Simulation</TableHead>
                         <TableHead className="text-xs font-semibold">Last Active</TableHead>
                         <TableHead className="text-xs font-semibold text-right">
                           Actions
@@ -109,7 +112,7 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
                       {users.length === 0 ? (
                         <TableRow>
                           <TableCell
-                            colSpan={6}
+                            colSpan={7}
                             className="h-32 text-center text-muted-foreground text-xs"
                           >
                             No users found in database.
@@ -170,10 +173,25 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
                                 className={
                                   user.status === "Active"
                                     ? "border-emerald-500/40 text-emerald-600 bg-emerald-500/10 text-[10px]"
-                                    : "border-muted text-muted-foreground text-[10px]"
+                                    : user.status === "Pending"
+                                      ? "border-amber-500/50 text-amber-700 bg-amber-500/15 text-[10px]"
+                                      : "border-muted text-muted-foreground text-[10px]"
                                 }
                               >
-                                {user.status === "Active" ? "Active" : "Inactive"}
+                                {user.status}
+                              </Badge>
+                            </TableCell>
+
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={
+                                  user.simulationCompleted
+                                    ? "border-emerald-500/30 text-emerald-600 bg-emerald-500/5 text-[10px]"
+                                    : "border-violet-500/40 text-violet-600 bg-violet-500/10 text-[10px]"
+                                }
+                              >
+                                {user.simulationCompleted ? "Completed" : "Pending"}
                               </Badge>
                             </TableCell>
 
@@ -187,8 +205,10 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
                                 userId={String(user.id)}
                                 userName={user.name}
                                 userEmail={user.email}
-                                userStatus={user.status as "Active" | "Inactive"}
+                                userStatus={user.status}
                                 userRole={user.role as UserRole}
+                                simulationCompleted={user.simulationCompleted}
+                                actorRole={(currentUser?.role || "Content Creator") as UserRole}
                               />
                             </TableCell>
                           </TableRow>

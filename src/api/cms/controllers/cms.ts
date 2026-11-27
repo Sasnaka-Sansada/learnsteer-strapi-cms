@@ -2,6 +2,7 @@ import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
 import * as curriculum from '../../../cms/curriculum';
 import { sendLoggedEmail } from '../../../cms/mail';
+import { getMaintenanceState, setMaintenanceState } from '../../../cms/maintenance';
 import { generateTempPassword, signSession, SESSION_MAX_AGE_SECONDS } from '../../../cms/session';
 import { welcomeEmail } from '../../../cms/templates';
 import {
@@ -10,6 +11,7 @@ import {
   CmsSession,
   ALL_PERMISSIONS,
   canCreateAdmins,
+  canManageTargetRole,
   canManageUsers,
   displayName,
   getProfiles,
@@ -28,7 +30,8 @@ import { syncAll } from '../../../sync/student-sync';
  * cmsAuth (see routes/cms.ts), which sets ctx.state.cms.
  */
 
-const ROLES: CmsRole[] = ['Super Administrator', 'Content Approver', 'Content Creator'];
+const ROLES: CmsRole[] = ['Super Administrator', 'Administrator', 'Content Approver', 'Content Creator'];
+const SIGNUP_ROLES: CmsRole[] = ['Content Creator', 'Content Approver'];
 
 // Login throttle: 10 failed attempts per email+IP per 15 minutes (in memory, per instance).
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -69,6 +72,7 @@ async function run(ctx: Ctx, fn: () => Promise<unknown>) {
 
 function mapUser(u: AdminUserRow, profile?: any) {
   const s = toSession(u, profile);
+  const isPending = profile?.approvalStatus === 'pending' && !u.isActive;
   return {
     id: u.id,
     email: u.email,
@@ -77,7 +81,9 @@ function mapUser(u: AdminUserRow, profile?: any) {
     role: s.role,
     avatar: s.avatar,
     permissions: s.permissions,
-    status: u.isActive ? 'Active' : 'Inactive',
+    status: isPending ? 'Pending' : u.isActive ? 'Active' : 'Inactive',
+    approvalStatus: profile?.approvalStatus || 'approved',
+    simulationCompleted: Boolean(profile?.simulationCompleted),
     department: profile?.department || 'General Academic',
     contentCount: 0,
     lastActive: u.updatedAt
@@ -113,6 +119,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return;
     }
     const [, user] = await strapi.service('admin::auth').checkCredentials({ email, password });
+    if (user && user.isActive !== true && !user.blocked) {
+      const p = (await getProfiles(strapi, [user.id])).get(user.id);
+      if (p?.approvalStatus === 'pending') {
+        ctx.status = 403;
+        ctx.body = { success: false, error: 'Your account is pending administrator approval. Please wait until an Admin activates your account.' };
+        return;
+      }
+    }
     // Same message for unknown email, deactivated account and wrong password.
     if (!user || user.isActive !== true || user.blocked) {
       recordFailure(throttleKey);
@@ -123,12 +137,88 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     loginFailures.delete(throttleKey);
     const full = await loadAdminUser(strapi, user.id);
     const profile = (await getProfiles(strapi, [user.id])).get(user.id);
+    const userSession = toSession(full!, profile);
+    const maintenance = await getMaintenanceState(strapi);
+    if (maintenance.enabled && maintenance.blockAccess && userSession.role !== 'Super Administrator') {
+      ctx.status = 503;
+      ctx.body = {
+        success: false,
+        code: 'MAINTENANCE_BLOCKED',
+        error: maintenance.message || 'Dashboard login is temporarily paused for maintenance. Please try again shortly.',
+      };
+      return;
+    }
     ctx.body = {
       success: true,
       token: signSession(user.id),
       maxAge: SESSION_MAX_AGE_SECONDS,
-      user: toSession(full!, profile),
+      user: userSession,
     };
+  },
+
+  async signup(ctx: Ctx) {
+    const input = ctx.request.body || {};
+    const name = String(input.name ?? '').trim();
+    const email = String(input.email ?? '').trim().toLowerCase();
+    const password = String(input.password ?? '');
+    const department = String(input.department ?? '').trim() || 'Academic Operations';
+    const requestedRole: CmsRole = SIGNUP_ROLES.includes(input.requestedRole) ? input.requestedRole : 'Content Creator';
+
+    if (!name || name.length < 2) {
+      ctx.status = 400;
+      ctx.body = { success: false, error: 'Please enter your full name.' };
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      ctx.status = 400;
+      ctx.body = { success: false, error: 'Please enter a valid email address.' };
+      return;
+    }
+    if (password.length < 8) {
+      ctx.status = 400;
+      ctx.body = { success: false, error: 'Password must be at least 8 characters.' };
+      return;
+    }
+
+    try {
+      const existing = (await strapi.db.query('admin::user').findOne({ where: { email } })) as AdminUserRow | null;
+      if (existing) {
+        ctx.status = 409;
+        ctx.body = { success: false, error: 'An account with this email already exists.' };
+        return;
+      }
+      const roleId = await roleIdFor(strapi, requestedRole);
+      const { firstname, lastname } = splitName(name);
+      const created = await strapi.service('admin::user').create({
+        firstname,
+        lastname,
+        email,
+        password,
+        isActive: false,
+        roles: [roleId],
+      });
+      await upsertProfile(strapi, created.id, {
+        department,
+        approvalStatus: 'pending',
+        simulationCompleted: false,
+        permissions: requestedRole === 'Content Approver' ? ['approve_contents'] : [],
+      });
+      ctx.body = {
+        success: true,
+        message: 'Signup submitted! An Administrator must approve your account before you can sign in.',
+      };
+    } catch (err: any) {
+      strapi.log.error(err);
+      ctx.status = 500;
+      ctx.body = { success: false, error: err?.message || 'Failed to register account.' };
+    }
+  },
+
+  async completeSimulation(ctx: Ctx) {
+    await run(ctx, async () => {
+      await upsertProfile(strapi, session(ctx).userId, { simulationCompleted: true });
+      return { simulationCompleted: true };
+    });
   },
 
   async me(ctx: Ctx) {
@@ -202,8 +292,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
     const input = ctx.request.body || {};
     const role: CmsRole = ROLES.includes(input.role) ? input.role : 'Content Creator';
-    if (role === 'Super Administrator' && !canCreateAdmins(s)) {
-      ctx.body = { success: false, error: 'You do not have permission to create Super Administrator accounts.' };
+    if (!canManageTargetRole(s, role) || ((role === 'Super Administrator' || role === 'Administrator') && !canCreateAdmins(s))) {
+      ctx.body = { success: false, error: `You do not have permission to create ${role} accounts.` };
       return;
     }
     const email = String(input.email ?? '').trim().toLowerCase();
@@ -234,7 +324,17 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       await setPassword(strapi, userId, tempPassword);
       await upsertProfile(strapi, userId, {
         department: input.department || null,
-        permissions: role === 'Super Administrator' ? cleanPermissions(input.permissions) : role === 'Content Approver' ? ['approve_contents'] : [],
+        roleOverride: role === 'Administrator' ? 'Administrator' : null,
+        approvalStatus: 'approved',
+        simulationCompleted: false,
+        permissions:
+          role === 'Super Administrator'
+            ? cleanPermissions(input.permissions)
+            : role === 'Administrator'
+              ? ['accounts_management', 'approve_contents', 'curriculum_levels_creation']
+              : role === 'Content Approver'
+                ? ['approve_contents']
+                : [],
       });
 
       const mail = await sendLoggedEmail(strapi, {
@@ -274,6 +374,50 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     });
   },
 
+  async approveUser(ctx: Ctx) {
+    const s = session(ctx);
+    if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
+    await run(ctx, async () => {
+      const id = Number(ctx.params.id);
+      const user = await loadAdminUser(strapi, id);
+      if (!user) throw new errors.NotFoundError('User not found');
+      const profile = (await getProfiles(strapi, [id])).get(id);
+      const targetRole = roleOf(user, profile);
+      if (!canManageTargetRole(s, targetRole)) {
+        throw new errors.ForbiddenError(`You do not have permission to approve ${targetRole} accounts.`);
+      }
+      await strapi.service('admin::user').updateById(id, { isActive: true, blocked: false });
+      await upsertProfile(strapi, id, { approvalStatus: 'approved', simulationCompleted: false });
+      await sendLoggedEmail(strapi, {
+        to: user.email,
+        recipientRole: targetRole,
+        subject: 'Your LearnSteer CMS Account Has Been Approved',
+        eventType: 'New Account Created',
+        html: `<p>Hi ${displayName(user)},</p><p>Your LearnSteer CMS account (<strong>${targetRole}</strong>) has been approved by ${s.name}. You can now sign in with the password you created during signup.</p>`,
+        metadata: { approvedBy: s.name, role: targetRole },
+      });
+    });
+  },
+
+  async setUserSimulation(ctx: Ctx) {
+    const s = session(ctx);
+    if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
+    await run(ctx, async () => {
+      const id = Number(ctx.params.id);
+      const user = await loadAdminUser(strapi, id);
+      if (!user) throw new errors.NotFoundError('User not found');
+      const profile = (await getProfiles(strapi, [id])).get(id);
+      const targetRole = roleOf(user, profile);
+      if (id !== s.userId && !canManageTargetRole(s, targetRole)) {
+        throw new errors.ForbiddenError(`You do not have permission to manage ${targetRole} accounts.`);
+      }
+      // enabled=true means simulation will run on next login (simulationCompleted=false)
+      const enabled = Boolean(ctx.request.body?.enabled);
+      await upsertProfile(strapi, id, { simulationCompleted: !enabled });
+      return { simulationCompleted: !enabled };
+    });
+  },
+
   async toggleUserStatus(ctx: Ctx) {
     const s = session(ctx);
     if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
@@ -282,7 +426,15 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       if (id === s.userId) throw new errors.ValidationError('You cannot deactivate your own account.');
       const user = await loadAdminUser(strapi, id);
       if (!user) throw new errors.NotFoundError('User not found');
+      const profile = (await getProfiles(strapi, [id])).get(id);
+      const targetRole = roleOf(user, profile);
+      if (!canManageTargetRole(s, targetRole)) {
+        throw new errors.ForbiddenError(`You do not have permission to manage ${targetRole} accounts.`);
+      }
       await strapi.service('admin::user').updateById(id, { isActive: !user.isActive });
+      if (!user.isActive && profile?.approvalStatus === 'pending') {
+        await upsertProfile(strapi, id, { approvalStatus: 'approved' });
+      }
     });
   },
 
@@ -292,15 +444,28 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     await run(ctx, async () => {
       const role = ctx.request.body?.role as CmsRole;
       if (!ROLES.includes(role)) throw new errors.ValidationError('Invalid role');
-      if (role === 'Super Administrator' && !canCreateAdmins(s)) {
-        throw new errors.ValidationError('You do not have permission to assign the Super Administrator role.');
+      if (!canManageTargetRole(s, role) || ((role === 'Super Administrator' || role === 'Administrator') && !canCreateAdmins(s))) {
+        throw new errors.ForbiddenError(`You do not have permission to assign the ${role} role.`);
       }
       const id = Number(ctx.params.id);
-      await strapi.service('admin::user').updateById(id, { roles: [await roleIdFor(strapi, role)] });
-      const profile = (await getProfiles(strapi, [id])).get(id);
-      if (!profile || role !== 'Super Administrator') {
-        await upsertProfile(strapi, id, { permissions: role === 'Content Approver' ? ['approve_contents'] : role === 'Super Administrator' ? [...ALL_PERMISSIONS] : [] });
+      const existing = await loadAdminUser(strapi, id);
+      if (!existing) throw new errors.NotFoundError('User not found');
+      const existingProfile = (await getProfiles(strapi, [id])).get(id);
+      if (!canManageTargetRole(s, roleOf(existing, existingProfile))) {
+        throw new errors.ForbiddenError('You do not have permission to change this user\'s role.');
       }
+      await strapi.service('admin::user').updateById(id, { roles: [await roleIdFor(strapi, role)] });
+      await upsertProfile(strapi, id, {
+        roleOverride: role === 'Administrator' ? 'Administrator' : null,
+        permissions:
+          role === 'Super Administrator'
+            ? [...ALL_PERMISSIONS]
+            : role === 'Administrator'
+              ? ['accounts_management', 'approve_contents', 'curriculum_levels_creation']
+              : role === 'Content Approver'
+                ? ['approve_contents']
+                : [],
+      });
     });
   },
 
@@ -310,6 +475,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     await run(ctx, async () => {
       const id = Number(ctx.params.id);
       if (id === s.userId) throw new errors.ValidationError('You cannot delete your own account.');
+      const existing = await loadAdminUser(strapi, id);
+      if (!existing) throw new errors.NotFoundError('User not found');
+      const existingProfile = (await getProfiles(strapi, [id])).get(id);
+      if (!canManageTargetRole(s, roleOf(existing, existingProfile))) {
+        throw new errors.ForbiddenError('You do not have permission to delete this user.');
+      }
       await strapi.service('admin::user').deleteById(id);
       await strapi.db.query('api::staff-profile.staff-profile').deleteMany({ where: { adminUserId: id } });
     });
@@ -349,6 +520,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async createQuiz(ctx: Ctx) {
     await run(ctx, () => curriculum.createQuiz(strapi, session(ctx), ctx.request.body || {}));
   },
+  async updateQuiz(ctx: Ctx) {
+    await run(ctx, () => curriculum.updateQuiz(strapi, session(ctx), ctx.params.id, ctx.request.body || {}));
+  },
   async deleteEntity(ctx: Ctx) {
     await run(ctx, () => curriculum.deleteEntity(strapi, session(ctx), ctx.params.type, ctx.params.id));
   },
@@ -386,10 +560,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       const files = ctx.request.files?.file || ctx.request.files?.files;
       if (!files) throw new errors.ValidationError('No file sent.');
       const list = Array.isArray(files) ? files : [files];
+      const maxPdfBytes = (Number(process.env.PDF_MAX_MB) || 50) * 1024 * 1024;
       for (const f of list) {
         const type = f.mimetype || f.type || '';
-        if (!/^image\//.test(type) || /svg/.test(type)) throw new errors.ValidationError('Only image uploads are allowed here.');
-        if ((f.size || 0) > 8 * 1024 * 1024) throw new errors.ValidationError('Images must be 8 MB or smaller.');
+        const isImage = /^image\//.test(type) && !/svg/.test(type);
+        const isPdf = type === 'application/pdf';
+        if (!isImage && !isPdf) throw new errors.ValidationError('Only image (PNG/JPG/WebP/GIF) or PDF uploads are allowed.');
+        if (isImage && (f.size || 0) > 8 * 1024 * 1024) throw new errors.ValidationError('Images must be 8 MB or smaller.');
+        if (isPdf && (f.size || 0) > maxPdfBytes) throw new errors.ValidationError(`PDF files must be ${Number(process.env.PDF_MAX_MB) || 50} MB or smaller.`);
       }
       const uploaded = await strapi.plugin('upload').service('upload').upload({ data: {}, files: list });
       const base = (process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 1337}`).replace(/\/$/, '');
@@ -407,5 +585,31 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async syncStudentPlatform(ctx: Ctx) {
     if (session(ctx).role !== 'Super Administrator') return ctx.forbidden('Only a Super Administrator can run a full sync.');
     await run(ctx, () => syncAll(strapi));
+  },
+
+  // ---------------------------------------------------------------- system maintenance
+  async getMaintenance(ctx: Ctx) {
+    await run(ctx, () => getMaintenanceState(strapi));
+  },
+  async setMaintenance(ctx: Ctx) {
+    const s = session(ctx);
+    if (s.role !== 'Super Administrator') {
+      return ctx.forbidden('Only a Super Administrator can manage the maintenance banner.');
+    }
+    const body = ctx.request.body || {};
+    const enabled = Boolean(body.enabled);
+    const blockAccess = body.blockAccess !== undefined ? Boolean(body.blockAccess) : undefined;
+    const message = typeof body.message === 'string' ? body.message.trim() : undefined;
+    const dashboardRevision = typeof body.dashboardRevision === 'string' ? body.dashboardRevision.trim() : undefined;
+    await run(ctx, () =>
+      setMaintenanceState(strapi, {
+        enabled,
+        blockAccess,
+        message,
+        updatedBy: s.name || s.email,
+        source: 'manual',
+        dashboardRevision,
+      })
+    );
   },
 });

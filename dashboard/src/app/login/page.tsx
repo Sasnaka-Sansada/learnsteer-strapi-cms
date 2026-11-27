@@ -1,22 +1,47 @@
-"use client";
-
 import * as React from "react";
+import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
-import { GraduationCapIcon } from "lucide-react";
-import Link from "next/link";
+import { MaintenanceBanner } from "@/components/maintenance-banner";
+import { getSession } from "@/lib/auth";
+import { getMaintenanceBannerAction } from "@/actions/maintenance";
 
-export default function LoginPage() {
+export const dynamic = "force-dynamic";
+
+export default async function LoginPage() {
+  const [session, maintenance] = await Promise.all([
+    getSession(),
+    getMaintenanceBannerAction(),
+  ]);
+
+  const isLocked = maintenance.enabled && maintenance.blockAccess;
+
+  if (session && (!isLocked || session.role === "Super Administrator")) {
+    redirect("/dashboard");
+  }
+
+  const preservedSession = session
+    ? { name: session.name, email: session.email, role: session.role }
+    : null;
+
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center bg-muted/40 p-6 md:p-10">
-      <div className="flex w-full max-w-md flex-col gap-6">
-        
-        <React.Suspense
-          fallback={
-            <div className="h-96 w-full rounded-2xl bg-card border border-border/80 animate-pulse" />
-          }
-        >
-          <LoginForm />
-        </React.Suspense>
+    <div className="flex min-h-svh flex-col bg-muted/40">
+      <MaintenanceBanner
+        initialData={maintenance}
+        currentUserRole={session?.role ?? null}
+      />
+      <div className="flex flex-1 flex-col items-center justify-center p-6 md:p-10">
+        <div className="flex w-full max-w-md flex-col gap-6">
+          <React.Suspense
+            fallback={
+              <div className="h-96 w-full rounded-2xl bg-card border border-border/80 animate-pulse" />
+            }
+          >
+            <LoginForm
+              initialMaintenance={maintenance}
+              preservedSession={preservedSession}
+            />
+          </React.Suspense>
+        </div>
       </div>
     </div>
   );

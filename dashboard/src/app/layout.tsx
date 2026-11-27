@@ -10,9 +10,12 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "LearnSteer CMS — Educational Content Management System",
+  title: "Learn-Steer 2.0 CMS — by Sasnaka Sansada",
   description:
-    "Administrative interface to create, review, approve, and manage educational resources for LearnSteer 2.0.",
+    "Content management dashboard for Learn-Steer 2.0 by Sasnaka Sansada.",
+  icons: {
+    icon: "/learnsteer-icon.png",
+  },
 };
 
 export default function RootLayout({

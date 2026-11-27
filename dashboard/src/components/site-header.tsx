@@ -15,12 +15,11 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { useAuthStore } from "@/features/authentication/store";
-import {
-  ShieldCheckIcon,
-  GraduationCapIcon,
-} from "lucide-react";
+import { ShieldCheckIcon } from "lucide-react";
 import { CreatePopoverButton } from "@/components/curriculum/create-popover-button";
 import { InviteUserDialog } from "@/components/users/invite-user-dialog";
+import { DbTargetSwitcher } from "@/components/db-target-switcher";
+import { MaintenanceControl } from "@/components/maintenance-banner";
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -43,6 +42,8 @@ export function SiteHeader() {
         return { parent: null, title: "Account Settings" };
       case "/dashboard/emails":
         return { parent: null, title: "Emails" };
+      case "/dashboard/quizzes":
+        return { parent: null, title: "Quizzes" };
       default:
         return { parent: null, title: "Dashboard" };
     }
@@ -61,9 +62,8 @@ export function SiteHeader() {
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
-              <BreadcrumbLink href="/dashboard" className="flex items-center gap-1.5 font-medium">
-                <GraduationCapIcon className="size-4 text-primary" />
-                LearnSteer CMS
+              <BreadcrumbLink href="/dashboard" className="font-medium text-muted-foreground hover:text-foreground">
+                Learn-Steer 2.0
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
@@ -85,11 +85,17 @@ export function SiteHeader() {
       </div>
 
       <div className="flex items-center gap-2.5">
-        {pathname === "/dashboard/users" ? (
-          <InviteUserDialog currentUser={currentUser} />
-        ) : (
-          <CreatePopoverButton size="lg" />
-        )}
+        <MaintenanceControl />
+        <div data-tour="header-db-switcher">
+          <DbTargetSwitcher />
+        </div>
+        <div data-tour="header-create">
+          {pathname === "/dashboard/users" ? (
+            <InviteUserDialog currentUser={currentUser} />
+          ) : (
+            <CreatePopoverButton size="lg" />
+          )}
+        </div>
       </div>
     </header>
   );

@@ -19,13 +19,17 @@ const r = (method: string, path: string, handler: string, config: object = authe
 export default {
   routes: [
     r('POST', '/auth/login', 'login', open),
+    r('POST', '/auth/signup', 'signup', open),
     r('POST', '/auth/forgot-password', 'forgotPassword', open),
     r('GET', '/auth/me', 'me'),
+    r('POST', '/auth/complete-simulation', 'completeSimulation'),
     r('PUT', '/auth/avatar', 'updateAvatar'),
     r('PUT', '/auth/password', 'changePassword'),
 
     r('GET', '/users', 'listUsers'),
     r('POST', '/users', 'createUser'),
+    r('POST', '/users/:id/approve', 'approveUser'),
+    r('POST', '/users/:id/simulation', 'setUserSimulation'),
     r('POST', '/users/:id/resend-welcome', 'resendWelcome'),
     r('POST', '/users/:id/toggle-status', 'toggleUserStatus'),
     r('PUT', '/users/:id/role', 'changeUserRole'),
@@ -42,6 +46,7 @@ export default {
     r('POST', '/lessons/:id/publish', 'publishLesson'),
     r('POST', '/lessons/:id/request-revision', 'requestRevision'),
     r('POST', '/quizzes', 'createQuiz'),
+    r('PUT', '/quizzes/:id', 'updateQuiz'),
     r('DELETE', '/entities/:type/:id', 'deleteEntity'),
 
     r('GET', '/emails', 'emailLogs'),
@@ -49,5 +54,8 @@ export default {
 
     r('POST', '/upload', 'upload'),
     r('POST', '/sync/student-platform', 'syncStudentPlatform'),
+
+    r('GET', '/system/maintenance', 'getMaintenance', open),
+    r('PUT', '/system/maintenance', 'setMaintenance'),
   ],
 };
