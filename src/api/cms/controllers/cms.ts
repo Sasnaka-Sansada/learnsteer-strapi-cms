@@ -30,7 +30,7 @@ import { syncAll } from '../../../sync/student-sync';
  * cmsAuth (see routes/cms.ts), which sets ctx.state.cms.
  */
 
-const ROLES: CmsRole[] = ['Super Administrator', 'Administrator', 'Content Approver', 'Content Creator'];
+const ROLES: CmsRole[] = ['Super Administrator', 'Administrator', 'Developer', 'Content Approver', 'Content Creator'];
 const SIGNUP_ROLES: CmsRole[] = ['Content Creator', 'Content Approver'];
 
 // Login throttle: 10 failed attempts per email+IP per 15 minutes (in memory, per instance).
@@ -139,7 +139,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     const profile = (await getProfiles(strapi, [user.id])).get(user.id);
     const userSession = toSession(full!, profile);
     const maintenance = await getMaintenanceState(strapi);
-    if (maintenance.enabled && maintenance.blockAccess && userSession.role !== 'Super Administrator') {
+    const isSuperOrDev = userSession.role === 'Super Administrator' || userSession.role === 'Developer';
+    if (maintenance.enabled && maintenance.blockAccess && !isSuperOrDev) {
       ctx.status = 503;
       ctx.body = {
         success: false,
@@ -292,7 +293,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
     const input = ctx.request.body || {};
     const role: CmsRole = ROLES.includes(input.role) ? input.role : 'Content Creator';
-    if (!canManageTargetRole(s, role) || ((role === 'Super Administrator' || role === 'Administrator') && !canCreateAdmins(s))) {
+    const isPrivileged = role === 'Super Administrator' || role === 'Administrator' || role === 'Developer';
+    if (!canManageTargetRole(s, role) || (isPrivileged && !canCreateAdmins(s))) {
       ctx.body = { success: false, error: `You do not have permission to create ${role} accounts.` };
       return;
     }
@@ -324,13 +326,13 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       await setPassword(strapi, userId, tempPassword);
       await upsertProfile(strapi, userId, {
         department: input.department || null,
-        roleOverride: role === 'Administrator' ? 'Administrator' : null,
+        roleOverride: role === 'Administrator' ? 'Administrator' : role === 'Developer' ? 'Developer' : null,
         approvalStatus: 'approved',
         simulationCompleted: false,
         permissions:
           role === 'Super Administrator'
             ? cleanPermissions(input.permissions)
-            : role === 'Administrator'
+            : role === 'Administrator' || role === 'Developer'
               ? ['accounts_management', 'approve_contents', 'curriculum_levels_creation']
               : role === 'Content Approver'
                 ? ['approve_contents']
@@ -444,7 +446,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     await run(ctx, async () => {
       const role = ctx.request.body?.role as CmsRole;
       if (!ROLES.includes(role)) throw new errors.ValidationError('Invalid role');
-      if (!canManageTargetRole(s, role) || ((role === 'Super Administrator' || role === 'Administrator') && !canCreateAdmins(s))) {
+      const isTargetPrivileged = role === 'Super Administrator' || role === 'Administrator' || role === 'Developer';
+      if (!canManageTargetRole(s, role) || (isTargetPrivileged && !canCreateAdmins(s))) {
         throw new errors.ForbiddenError(`You do not have permission to assign the ${role} role.`);
       }
       const id = Number(ctx.params.id);
@@ -456,11 +459,11 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       }
       await strapi.service('admin::user').updateById(id, { roles: [await roleIdFor(strapi, role)] });
       await upsertProfile(strapi, id, {
-        roleOverride: role === 'Administrator' ? 'Administrator' : null,
+        roleOverride: role === 'Administrator' ? 'Administrator' : role === 'Developer' ? 'Developer' : null,
         permissions:
           role === 'Super Administrator'
             ? [...ALL_PERMISSIONS]
-            : role === 'Administrator'
+            : role === 'Administrator' || role === 'Developer'
               ? ['accounts_management', 'approve_contents', 'curriculum_levels_creation']
               : role === 'Content Approver'
                 ? ['approve_contents']
@@ -593,8 +596,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
   async setMaintenance(ctx: Ctx) {
     const s = session(ctx);
-    if (s.role !== 'Super Administrator') {
-      return ctx.forbidden('Only a Super Administrator can manage the maintenance banner.');
+    if (s.role !== 'Super Administrator' && s.role !== 'Developer') {
+      return ctx.forbidden('Only a Super Administrator or Developer can manage the maintenance banner.');
     }
     const body = ctx.request.body || {};
     const enabled = Boolean(body.enabled);

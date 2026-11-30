@@ -57,7 +57,7 @@ export function UserActionsMenu({
   const isActorSuperAdmin = actorRole === "Super Administrator";
   const canManageTarget =
     isActorSuperAdmin ||
-    (actorRole === "Administrator" &&
+    ((actorRole === "Administrator" || actorRole === "Developer") &&
       (userRole === "Content Creator" || userRole === "Content Approver"));
 
   if (!canManageTarget) {
@@ -82,7 +82,7 @@ export function UserActionsMenu({
   };
 
   const assignableRoles: UserRole[] = isActorSuperAdmin
-    ? ["Content Creator", "Content Approver", "Administrator", "Super Administrator"]
+    ? ["Content Creator", "Content Approver", "Administrator", "Developer", "Super Administrator"]
     : ["Content Creator", "Content Approver"];
 
   const otherRoles = assignableRoles.filter((r) => r !== userRole);

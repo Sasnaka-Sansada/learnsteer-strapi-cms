@@ -1,6 +1,7 @@
 export type UserRole =
   | "Super Administrator"
   | "Administrator"
+  | "Developer"
   | "Content Approver"
   | "Content Creator"
   | "student";

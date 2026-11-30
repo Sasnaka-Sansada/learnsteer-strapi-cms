@@ -167,6 +167,8 @@ function ActionsCell({ row }: { row: Row<typeof features, EducationalContent> })
 
   const isApprover =
     currentUser?.role === "Content Approver" ||
+    currentUser?.role === "Administrator" ||
+    currentUser?.role === "Developer" ||
     currentUser?.role === "Super Administrator";
 
   return (

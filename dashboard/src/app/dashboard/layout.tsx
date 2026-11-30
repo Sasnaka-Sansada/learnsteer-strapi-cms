@@ -27,7 +27,8 @@ export default async function DashboardLayout({
   if (
     maintenance.enabled &&
     maintenance.blockAccess &&
-    session.role !== "Super Administrator"
+    session.role !== "Super Administrator" &&
+    session.role !== "Developer"
   ) {
     // Keep the user's session intact — just redirect to /login until lockdown ends.
     redirect("/login?maintenance=locked");

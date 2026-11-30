@@ -15,7 +15,7 @@
     "permissions": { "type": "json" },
     "roleOverride": {
       "type": "enumeration",
-      "enum": ["Administrator"]
+      "enum": ["Administrator", "Developer"]
     },
     "approvalStatus": {
       "type": "enumeration",

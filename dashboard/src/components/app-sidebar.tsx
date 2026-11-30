@@ -49,7 +49,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   ).length;
 
   const isSuperAdmin = currentUser?.role === "Super Administrator";
-  const isAdmin = currentUser?.role === "Administrator";
+  const isAdmin = currentUser?.role === "Administrator" || currentUser?.role === "Developer";
   const canManageUsers =
     isAdmin || (isSuperAdmin && currentUser?.permissions?.includes("accounts_management"));
   const canApprove =

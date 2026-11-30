@@ -15,7 +15,9 @@ export default async function LoginPage() {
 
   const isLocked = maintenance.enabled && maintenance.blockAccess;
 
-  if (session && (!isLocked || session.role === "Super Administrator")) {
+  const isPrivileged = session?.role === "Super Administrator" || session?.role === "Developer";
+
+  if (session && (!isLocked || isPrivileged)) {
     redirect("/dashboard");
   }
 

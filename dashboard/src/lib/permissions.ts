@@ -11,14 +11,22 @@ export interface PermissionSubject {
 export type PermissionCheck = (s: PermissionSubject) => boolean;
 
 export const canManageUsers: PermissionCheck = (s) =>
-  s.role === "Super Administrator" && s.permissions.includes("accounts_management");
+  s.role === "Administrator" ||
+  s.role === "Developer" ||
+  (s.role === "Super Administrator" && s.permissions.includes("accounts_management"));
 
 export const canCreateAdmins: PermissionCheck = (s) =>
   s.role === "Super Administrator" && s.permissions.includes("admin_account_creation");
 
 export const canDirectlyEdit: PermissionCheck = (s) =>
-  s.role === "Super Administrator" || s.role === "Content Creator";
+  s.role === "Super Administrator" ||
+  s.role === "Administrator" ||
+  s.role === "Developer" ||
+  s.role === "Content Creator" ||
+  s.role === "Content Approver";
 
 export const canApproveContent: PermissionCheck = (s) =>
   s.role === "Content Approver" ||
+  s.role === "Administrator" ||
+  s.role === "Developer" ||
   (s.role === "Super Administrator" && s.permissions.includes("approve_contents"));

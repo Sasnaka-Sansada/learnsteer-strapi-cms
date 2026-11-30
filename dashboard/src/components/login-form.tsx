@@ -346,7 +346,7 @@ export function LoginForm({
                   <ShieldAlertIcon className="size-4 shrink-0 mt-0.5 text-red-600" />
                   <div>
                     Dashboard access is paused for maintenance. Only{" "}
-                    <strong>Super Administrators</strong> can sign in right now.
+                    <strong>Super Administrators & Developers</strong> can sign in right now.
                   </div>
                 </div>
               )}

@@ -48,6 +48,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   LayersIcon,
+  GlobeIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 const BlockNoteEditor = dynamic(
@@ -84,10 +85,17 @@ export default function LessonEditorPage() {
     addLesson,
     updateLesson,
     submitLessonForReview,
+    publishLesson,
     loadHierarchyFromDb,
   } = useCurriculumStore();
   const { currentUser } = useAuthStore();
   const { users } = useUserStore();
+
+  const canPublish =
+    currentUser?.role === "Content Approver" ||
+    currentUser?.role === "Administrator" ||
+    currentUser?.role === "Developer" ||
+    currentUser?.role === "Super Administrator";
 
   const approvers = users.filter(
     (u) => u.role === "Content Approver" || u.role === "Super Administrator"
@@ -268,7 +276,7 @@ export default function LessonEditorPage() {
 
   // Save logic
   const handleSave = React.useCallback(
-    (saveStatus: "Draft" | "Pending Review" = "Draft") => {
+    (saveStatus: "Draft" | "Pending Review" | "Published" = "Draft") => {
       if (!title.trim()) {
         toast.error("Please enter a lesson title");
         return;
@@ -360,14 +368,19 @@ export default function LessonEditorPage() {
           status: (saveStatus === "Pending Review" ? "Pending Review" : status) as ContentStatus,
         });
 
-        if (saveStatus === "Pending Review") {
+        if (saveStatus === "Published") {
+          publishLesson(lessonId);
+          setStatus("Published");
+        } else if (saveStatus === "Pending Review") {
           submitLessonForReview(lessonId);
         }
 
         setTimeout(() => {
           setIsSaving(false);
           setHasChanges(false);
-          if (saveStatus === "Pending Review") {
+          if (saveStatus === "Published") {
+            toast.success(`"${title}" published to LearnSteer 2.0!`);
+          } else if (saveStatus === "Pending Review") {
             setIsSuccessOpen(true);
           } else {
             toast.success("Lesson saved successfully!");
@@ -395,6 +408,7 @@ export default function LessonEditorPage() {
       addLesson,
       updateLesson,
       submitLessonForReview,
+      publishLesson,
       router,
     ]
   );
@@ -493,6 +507,19 @@ export default function LessonEditorPage() {
                 <SendIcon className="size-3" />
                 Submit for Review
               </Button>
+
+              {canPublish && !isNew && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 text-xs gap-1.5 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                  onClick={() => handleSave("Published")}
+                  disabled={isSaving}
+                >
+                  <GlobeIcon className="size-3.5" />
+                  {status === "Published" ? "Republish" : "Publish Live"}
+                </Button>
+              )}
             </div>
           </div>
         </div>

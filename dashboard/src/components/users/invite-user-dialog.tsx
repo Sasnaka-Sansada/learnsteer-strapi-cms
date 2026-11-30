@@ -172,7 +172,29 @@ export function InviteUserDialog({ currentUser }: { currentUser?: any }) {
                   value="Super Administrator"
                   disabled={!canCreateAdmin}
                 >
-                  Admin
+                  Super Admin
+                  {!canCreateAdmin && (
+                    <span className="ml-2 text-[10px] text-muted-foreground">
+                      (Requires permission)
+                    </span>
+                  )}
+                </SelectItem>
+                <SelectItem
+                  value="Administrator"
+                  disabled={!canCreateAdmin}
+                >
+                  Administrator
+                  {!canCreateAdmin && (
+                    <span className="ml-2 text-[10px] text-muted-foreground">
+                      (Requires permission)
+                    </span>
+                  )}
+                </SelectItem>
+                <SelectItem
+                  value="Developer"
+                  disabled={!canCreateAdmin}
+                >
+                  Developer
                   {!canCreateAdmin && (
                     <span className="ml-2 text-[10px] text-muted-foreground">
                       (Requires permission)

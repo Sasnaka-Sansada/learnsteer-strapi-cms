@@ -76,6 +76,8 @@ export function UserSearchFilter({ totalCount }: UserSearchFilterProps) {
           <SelectContent>
             <SelectItem value="All">All Roles</SelectItem>
             <SelectItem value="Super Administrator">Super Administrators</SelectItem>
+            <SelectItem value="Administrator">Administrators</SelectItem>
+            <SelectItem value="Developer">Developers</SelectItem>
             <SelectItem value="Content Approver">Content Approvers</SelectItem>
             <SelectItem value="Content Creator">Content Creators</SelectItem>
           </SelectContent>

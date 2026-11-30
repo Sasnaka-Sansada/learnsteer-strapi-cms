@@ -95,7 +95,10 @@ export function ContentDetailDrawer({
 
   const isSuperAdmin = currentUser?.role === "Super Administrator";
   const isApprover =
-    currentUser?.role === "Content Approver" || isSuperAdmin;
+    currentUser?.role === "Content Approver" ||
+    currentUser?.role === "Administrator" ||
+    currentUser?.role === "Developer" ||
+    isSuperAdmin;
 
   const getYoutubeEmbedUrl = (videoUrl: string) => {
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;

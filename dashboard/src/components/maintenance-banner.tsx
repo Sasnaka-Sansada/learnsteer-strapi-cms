@@ -39,7 +39,7 @@ const PRESET_MESSAGES = [
   },
   {
     label: "Dashboard Lockdown",
-    text: "Dashboard access is temporarily paused for maintenance. Your session is safe — please wait until maintenance completes.",
+    text: "Dashboard access is temporarily paused for maintenance. Your session is safe - please wait until maintenance completes.",
     blockAccess: true,
   },
   {
@@ -64,7 +64,7 @@ export function MaintenanceBanner({
   const router = useRouter();
   const { currentUser } = useAuthStore();
   const effectiveRole = currentUserRole ?? currentUser?.role ?? null;
-  const isSuperAdmin = effectiveRole === "Super Administrator";
+  const isSuperOrDev = effectiveRole === "Super Administrator" || effectiveRole === "Developer";
 
   const [data, setData] = React.useState<MaintenanceBannerData | null>(initialData ?? null);
   const [turningOff, setTurningOff] = React.useState(false);
@@ -118,11 +118,11 @@ export function MaintenanceBanner({
       data?.enabled &&
       data?.blockAccess &&
       effectiveRole &&
-      effectiveRole !== "Super Administrator"
+      !isSuperOrDev
     ) {
       router.replace("/login?maintenance=locked");
     }
-  }, [data, pathname, effectiveRole, router]);
+  }, [data, pathname, effectiveRole, isSuperOrDev, router]);
 
   if (!data?.enabled) return null;
 
@@ -131,7 +131,7 @@ export function MaintenanceBanner({
   const isLocked = Boolean(data.blockAccess);
 
   const handleQuickTurnOff = async () => {
-    if (!isSuperAdmin || turningOff) return;
+    if (!isSuperOrDev || turningOff) return;
     setTurningOff(true);
     const res = await setMaintenanceBannerAction(false, undefined, false);
     setTurningOff(false);
@@ -186,7 +186,7 @@ export function MaintenanceBanner({
             </span>
             {isLocked ? (
               <span className="text-[11px] font-medium text-red-800/90 dark:text-red-300/90">
-                (Dashboard access blocked — user sessions preserved)
+                (Dashboard access blocked - user sessions preserved)
               </span>
             ) : (
               (data.deployedRevision || data.updatedBy) && (
@@ -202,7 +202,7 @@ export function MaintenanceBanner({
           </div>
         </div>
 
-        {isSuperAdmin && !isOffline && (
+        {isSuperOrDev && !isOffline && (
           <Button
             type="button"
             size="sm"
@@ -230,7 +230,8 @@ export function MaintenanceBanner({
 
 export function MaintenanceControl() {
   const { currentUser } = useAuthStore();
-  const isSuperAdmin = currentUser?.role === "Super Administrator";
+  const isSuperOrDev =
+    currentUser?.role === "Super Administrator" || currentUser?.role === "Developer";
 
   const [data, setData] = React.useState<MaintenanceBannerData | null>(null);
   const [open, setOpen] = React.useState(false);
@@ -239,7 +240,7 @@ export function MaintenanceControl() {
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
-    if (!isSuperAdmin) return;
+    if (!isSuperOrDev) return;
     let active = true;
     const load = () => {
       getMaintenanceBannerAction()
@@ -268,9 +269,9 @@ export function MaintenanceControl() {
       active = false;
       window.removeEventListener(MAINTENANCE_EVENT, onCustom);
     };
-  }, [isSuperAdmin]);
+  }, [isSuperOrDev]);
 
-  if (!isSuperAdmin) return null;
+  if (!isSuperOrDev) return null;
 
   const enabled = Boolean(data?.enabled);
   const currentlyLocked = Boolean(enabled && data?.blockAccess);
@@ -314,7 +315,7 @@ export function MaintenanceControl() {
           setBlockAccess(Boolean(data?.blockAccess));
           setOpen(true);
         }}
-        title="Super Admin: Manage maintenance banner & dashboard lockdown"
+        title="Manage maintenance banner & dashboard lockdown"
         className={`h-8 text-xs font-semibold gap-1.5 ${
           currentlyLocked
             ? "border-red-500/60 bg-red-500/20 text-red-900 hover:bg-red-500/30 dark:text-red-200"
@@ -356,7 +357,7 @@ export function MaintenanceControl() {
               Maintenance Banner Control
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Super Administrator control. Manage the site-wide maintenance notice and optional dashboard access lockdown.
+              Super Administrator & Developer control. Manage the site-wide maintenance notice and optional dashboard access lockdown.
             </DialogDescription>
           </DialogHeader>
 
@@ -487,7 +488,7 @@ export function MaintenanceControl() {
           <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-900 dark:text-amber-200 flex gap-2">
             <AlertTriangleIcon className="size-4 shrink-0 mt-0.5" />
             <div>
-              Azure deployments automatically turn ON <strong>Banner Only</strong> mode. Super Administrators keep full access even during <strong>Block Dashboard Access</strong>.
+              Azure deployments automatically turn ON <strong>Banner Only</strong> mode. Super Administrators and Developers keep full access even during <strong>Block Dashboard Access</strong>.
             </div>
           </div>
 

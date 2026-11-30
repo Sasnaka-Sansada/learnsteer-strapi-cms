@@ -14,6 +14,7 @@ interface AuthState {
   // RBAC Permission helpers
   isSuperAdmin: () => boolean;
   isAdmin: () => boolean;
+  isDeveloper: () => boolean;
   isApprover: () => boolean;
   isCreator: () => boolean;
   canManageUsers: () => boolean;
@@ -103,6 +104,10 @@ export const useAuthStore = create<AuthState>()(
         return get().currentUser?.role === "Administrator";
       },
 
+      isDeveloper: () => {
+        return get().currentUser?.role === "Developer";
+      },
+
       isApprover: () => {
         return get().currentUser?.role === "Content Approver";
       },
@@ -115,6 +120,7 @@ export const useAuthStore = create<AuthState>()(
         const user = get().currentUser;
         return (
           user?.role === "Administrator" ||
+          user?.role === "Developer" ||
           (user?.role === "Super Administrator" && !!user?.permissions?.includes("accounts_management"))
         );
       },
@@ -124,6 +130,7 @@ export const useAuthStore = create<AuthState>()(
         return (
           role === "Super Administrator" ||
           role === "Administrator" ||
+          role === "Developer" ||
           role === "Content Approver" ||
           role === "Content Creator"
         );
@@ -134,6 +141,7 @@ export const useAuthStore = create<AuthState>()(
         return (
           user?.role === "Content Approver" ||
           user?.role === "Administrator" ||
+          user?.role === "Developer" ||
           (user?.role === "Super Administrator" && !!user?.permissions?.includes("approve_contents"))
         );
       },
@@ -142,6 +150,7 @@ export const useAuthStore = create<AuthState>()(
         const user = get().currentUser;
         return (
           user?.role === "Administrator" ||
+          user?.role === "Developer" ||
           (user?.role === "Super Administrator" && !!user?.permissions?.includes("curriculum_levels_creation"))
         );
       },

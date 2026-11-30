@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Learn-Steer 2.0 CMS — by Sasnaka Sansada",
+  title: "Learn-Steer 2.0 CMS - by Sasnaka Sansada",
   description:
     "Content management dashboard for Learn-Steer 2.0 by Sasnaka Sansada.",
   icons: {

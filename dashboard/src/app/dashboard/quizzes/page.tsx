@@ -97,6 +97,8 @@ export default function QuizzesPage() {
 
   const canApprove =
     currentUser?.role === "Content Approver" ||
+    currentUser?.role === "Administrator" ||
+    currentUser?.role === "Developer" ||
     currentUser?.role === "Super Administrator";
 
   const [quizzes, setQuizzes] = React.useState<QuizItem[]>([]);

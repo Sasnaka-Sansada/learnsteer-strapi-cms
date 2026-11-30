@@ -38,7 +38,7 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
 
   const currentUser = sessionRes;
   const isSuperAdmin = currentUser?.role === "Super Administrator";
-  const isAdmin = currentUser?.role === "Administrator";
+  const isAdmin = currentUser?.role === "Administrator" || currentUser?.role === "Developer";
   const hasAccountsManagement =
     isAdmin || (isSuperAdmin && currentUser?.permissions?.includes("accounts_management"));
 
@@ -153,8 +153,12 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
                                 variant={
                                   user.role === "Super Administrator"
                                     ? "default"
-                                    : user.role === "Content Approver"
+                                    : user.role === "Administrator"
                                     ? "secondary"
+                                    : user.role === "Developer"
+                                    ? "secondary"
+                                    : user.role === "Content Approver"
+                                    ? "outline"
                                     : "outline"
                                 }
                                 className="text-xs font-normal"

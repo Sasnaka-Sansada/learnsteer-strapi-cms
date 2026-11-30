@@ -136,8 +136,8 @@ export async function getMaintenanceBannerAction(): Promise<MaintenanceBannerDat
 }
 
 /**
- * Strictly Super Administrator only: toggles the maintenance banner ON/OFF,
- * sets whether non-Super-Admin dashboard access & login should be blocked,
+ * Super Administrator or Developer: toggles the maintenance banner ON/OFF,
+ * sets whether non-Super-Admin/non-Developer dashboard access & login should be blocked,
  * and optionally sets a custom banner message.
  */
 export async function setMaintenanceBannerAction(
@@ -146,10 +146,11 @@ export async function setMaintenanceBannerAction(
   blockAccess?: boolean
 ): Promise<{ success: boolean; data?: MaintenanceBannerData; error?: string }> {
   const session = await getSession();
-  if (!session || session.role !== "Super Administrator") {
+  const isSuperOrDev = session?.role === "Super Administrator" || session?.role === "Developer";
+  if (!session || !isSuperOrDev) {
     return {
       success: false,
-      error: "Only Super Administrators can toggle the maintenance banner.",
+      error: "Only Super Administrators or Developers can toggle the maintenance banner.",
     };
   }
 

@@ -19,7 +19,7 @@ export const DEFAULT_MANUAL_MAINTENANCE_MESSAGE =
   'Scheduled maintenance is in progress. Please save your work and avoid major edits until maintenance completes.';
 
 export const DEFAULT_LOCKDOWN_MAINTENANCE_MESSAGE =
-  'Dashboard access is temporarily paused for maintenance. Your session is safe — please wait until maintenance completes.';
+  'Dashboard access is temporarily paused for maintenance. Your session is safe - please wait until maintenance completes.';
 
 function getStore(strapi: Core.Strapi) {
   return strapi.store({ type: 'core', name: 'learnsteer-cms', key: 'maintenance' });
