@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { verifySession } from './session';
+import { CACHE_KEYS, cacheWrap, invalidateUsersCache } from './cache';
 
 /** 5-tier CMS role model: Super Administrator > Administrator = Developer > Content Approver > Content Creator. */
 export type CmsRole = 'Super Administrator' | 'Administrator' | 'Developer' | 'Content Approver' | 'Content Creator';
@@ -56,6 +57,7 @@ export type StaffProfile = {
   roleOverride?: 'Administrator' | 'Developer' | null;
   approvalStatus?: 'approved' | 'pending' | 'rejected' | null;
   simulationCompleted?: boolean | null;
+  lastActiveAt?: string | null;
 };
 
 export function roleOf(user: AdminUserRow, profile?: StaffProfile): CmsRole {
@@ -93,6 +95,22 @@ export async function upsertProfile(strapi: Core.Strapi, adminUserId: number, da
   } else {
     // documentId is required by Strapi 5 for rows created through the query engine.
     await strapi.documents('api::staff-profile.staff-profile').create({ data: { adminUserId, ...data } as any });
+  }
+  await invalidateUsersCache(adminUserId);
+}
+
+const ACTIVITY_THROTTLE_MS = 5 * 60 * 1000;
+const lastTouchedMap = new Map<number, number>();
+
+export async function touchUserActivity(strapi: Core.Strapi, adminUserId: number, force = false): Promise<void> {
+  const now = Date.now();
+  const prev = lastTouchedMap.get(adminUserId) || 0;
+  if (!force && now - prev < ACTIVITY_THROTTLE_MS) return;
+  lastTouchedMap.set(adminUserId, now);
+  try {
+    await upsertProfile(strapi, adminUserId, { lastActiveAt: new Date(now).toISOString() });
+  } catch {
+    // non-fatal
   }
 }
 
@@ -157,7 +175,9 @@ export const canApproveContent = (s: CmsSession) =>
   (s.role === 'Super Administrator' && s.permissions.includes('approve_contents'));
 
 export async function loadAdminUser(strapi: Core.Strapi, id: number): Promise<AdminUserRow | null> {
-  return (await strapi.db.query('admin::user').findOne({ where: { id }, populate: ['roles'] })) as AdminUserRow | null;
+  return cacheWrap(`${CACHE_KEYS.USER_PREFIX}${id}`, 30, async () => {
+    return (await strapi.db.query('admin::user').findOne({ where: { id }, populate: ['roles'] })) as AdminUserRow | null;
+  });
 }
 
 export function cmsAuth(strapi: Core.Strapi) {
@@ -170,9 +190,12 @@ export function cmsAuth(strapi: Core.Strapi) {
     const user = await loadAdminUser(strapi, payload.uid);
     if (!user || user.isActive !== true || user.blocked) return ctx.unauthorized('You must be signed in.');
 
-    const profile = (await getProfiles(strapi, [user.id])).get(user.id);
+    const profile = await cacheWrap(`${CACHE_KEYS.PROFILE_PREFIX}${user.id}`, 30, async () => {
+      return (await getProfiles(strapi, [user.id])).get(user.id) ?? null;
+    });
     ctx.state.user = user;
-    ctx.state.cms = toSession(user, profile);
+    ctx.state.cms = toSession(user, profile ?? undefined);
+    void touchUserActivity(strapi, user.id);
     return next();
   };
 }

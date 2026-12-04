@@ -16,6 +16,8 @@ function revalidateAll() {
 
 type ContentRow = {
   id: number;
+  resourceType?: "lesson" | "quiz";
+  quizId?: number;
   title: string;
   lessonType?: string | null;
   instructor?: string | null;
@@ -56,6 +58,8 @@ export async function getContentItemsAction(): Promise<{
     const unitName = les.unitName || "Unit";
     return {
       id: Number(les.id),
+      resourceType: les.resourceType || "lesson",
+      quizId: les.quizId,
       title: les.title,
       category: (les.stream as ContentCategory) || "Bio Science",
       type: les.lessonType || "Video Lecture",

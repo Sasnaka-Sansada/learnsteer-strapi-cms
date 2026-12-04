@@ -67,6 +67,8 @@ export interface HeaderMedia {
 
 export interface EducationalContent {
   id: number;
+  resourceType?: "lesson" | "quiz";
+  quizId?: number;
   title: string;
   category: ContentCategory | string;
   type: ContentType | string;

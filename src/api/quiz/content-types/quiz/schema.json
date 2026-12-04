@@ -96,6 +96,14 @@
     "wiwaranaUrl": {
       "type": "string",
       "maxLength": 500
+    },
+    "authorName": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "authorEmail": {
+      "type": "string",
+      "maxLength": 255
     }
   }
 }

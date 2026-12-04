@@ -431,6 +431,60 @@ export default function QuizzesPage() {
         </Button>
       </div>
 
+      {/* Simple Quizzes Dashboard */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-xl border bg-card p-4 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Total Quizzes
+            </p>
+            <p className="text-2xl font-bold mt-0.5">{quizzes.length}</p>
+          </div>
+          <div className="size-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+            <ClipboardListIcon className="size-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border bg-card p-4 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Published Live
+            </p>
+            <p className="text-2xl font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">
+              {quizzes.filter((q) => q.isVisible).length}
+            </p>
+          </div>
+          <div className="size-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+            <GlobeIcon className="size-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border bg-card p-4 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Draft Quizzes
+            </p>
+            <p className="text-2xl font-bold mt-0.5 text-amber-600 dark:text-amber-400">
+              {quizzes.filter((q) => !q.isVisible).length}
+            </p>
+          </div>
+          <div className="size-9 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
+            <EyeOffIcon className="size-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border bg-card p-4 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Total Questions
+            </p>
+            <p className="text-2xl font-bold mt-0.5">
+              {quizzes.reduce((sum, q) => sum + (q.questions?.length || 0), 0)}
+            </p>
+          </div>
+          <div className="size-9 rounded-lg bg-violet-500/10 text-violet-600 flex items-center justify-center">
+            <SparklesIcon className="size-4" />
+          </div>
+        </div>
+      </div>
+
       {/* Main Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Quiz List */}
@@ -502,6 +556,19 @@ export default function QuizzesPage() {
                         {q.durationMin || 0}m
                       </span>
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-1 text-[11px] text-muted-foreground/80">
+                      <span>By {q.authorName || "CMS Staff"}</span>
+                      {q.updatedAt && (
+                        <span>
+                          Updated{" "}
+                          {new Date(q.updatedAt).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -524,13 +591,30 @@ export default function QuizzesPage() {
               {/* Quiz Settings Card */}
               <div className="rounded-xl border bg-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={activeQuiz.isVisible ? "default" : "secondary"}>
                       {activeQuiz.isVisible ? "Published" : "Draft"}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
                       {questions.length} question{questions.length === 1 ? "" : "s"}
                     </span>
+                    <span className="text-xs text-muted-foreground">•</span>
+                    <span className="text-xs font-medium text-foreground">
+                      Creator: {activeQuiz.authorName || "CMS Staff"}
+                    </span>
+                    {activeQuiz.createdAt && (
+                      <>
+                        <span className="text-xs text-muted-foreground">•</span>
+                        <span className="text-xs text-muted-foreground">
+                          Created{" "}
+                          {new Date(activeQuiz.createdAt).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">

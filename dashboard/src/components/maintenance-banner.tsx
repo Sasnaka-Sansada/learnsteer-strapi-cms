@@ -297,7 +297,7 @@ export function MaintenanceControl() {
     setOpen(false);
     toast.success(
       !nextEnabled
-        ? "Maintenance mode turned OFF — user access restored"
+        ? "Maintenance mode turned OFF - user access restored"
         : res.data.blockAccess
           ? "Maintenance Lockdown turned ON (sessions preserved)"
           : "Maintenance banner turned ON"

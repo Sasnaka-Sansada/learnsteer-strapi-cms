@@ -28,6 +28,8 @@ export interface QuizItem {
   documentId?: string;
   title: string;
   description?: string;
+  authorName?: string | null;
+  authorEmail?: string | null;
   wiwarana?: string;
   wiwaranaUrl?: string | null;
   medium?: string;

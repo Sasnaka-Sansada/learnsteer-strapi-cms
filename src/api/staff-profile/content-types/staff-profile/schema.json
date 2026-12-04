@@ -25,6 +25,9 @@
     "simulationCompleted": {
       "type": "boolean",
       "default": false
+    },
+    "lastActiveAt": {
+      "type": "datetime"
     }
   }
 }

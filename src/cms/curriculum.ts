@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
+import { CACHE_KEYS, cacheWrap, invalidateCurriculumCache } from './cache';
 import { sendLoggedEmail } from './mail';
 import { workflowEmail } from './templates';
 import {
@@ -125,6 +126,8 @@ function mapQuiz(q: Row, published: boolean) {
     documentId: q.documentId,
     title: q.title,
     description: q.description,
+    authorName: q.authorName || null,
+    authorEmail: q.authorEmail || null,
     medium: q.medium,
     stream: q.streams,
     subjectId: q.subject?.id ?? null,
@@ -145,6 +148,7 @@ function mapQuiz(q: Row, published: boolean) {
 
 /** Subjects -> units -> lessons (+ notes, resources) and quizzes, in the shape the dashboard expects. */
 export async function getHierarchy(strapi: Core.Strapi) {
+  return cacheWrap(CACHE_KEYS.HIERARCHY, 60, async () => {
   const [subjects, units, lessons, quizzes, pubLessons, pubQuizzes] = await Promise.all([
     strapi.db.query(SUBJECT).findMany({ orderBy: [{ order: 'asc' }, { name: 'asc' }] }) as Promise<Row[]>,
     strapi.db.query(UNIT).findMany({
@@ -210,87 +214,136 @@ export async function getHierarchy(strapi: Core.Strapi) {
     createdAt: iso(s.createdAt),
     units: unitsBySubject.get(s.id) || [],
   }));
+  });
 }
 
-/** Lessons with their unit and subject, newest first (Content and Approval pages). */
+/** Lessons & Quizzes with their unit and subject, newest first (common Dashboard & Approval pages). */
 export async function getContentItems(strapi: Core.Strapi) {
-  const [lessons, pub] = await Promise.all([
-    strapi.db.query(LESSON).findMany({
-      where: { publishedAt: null },
-      orderBy: [{ createdAt: 'desc' }],
-      populate: { unit: { populate: { subject: true } }, notes: true },
-    }) as Promise<Row[]>,
-    publishedDocIds(strapi, LESSON),
-  ]);
-  return lessons.map((l) => {
-    const published = pub.has(l.documentId);
-    const firstNote = [...(l.notes || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
-    return {
-      id: l.id,
-      title: l.title,
-      lessonType: l.lessonType,
-      instructor: l.instructor,
-      authorName: l.authorName,
-      authorEmail: l.authorEmail,
-      reviewer: l.reviewer,
-      reviewerEmail: l.reviewerEmail,
-      reviewNotes: l.reviewNotes,
-      targetDifficulty: l.targetDifficulty,
-      durationMin: l.durationMin,
-      summary: l.summary,
-      bodyHtml: l.bodyHtml || firstNote?.content || null,
-      videoUrl: l.videoUrl,
-      tags: Array.isArray(l.tags) ? l.tags : [],
-      status: lessonStatus(l.reviewStatus, published),
-      isVisible: published,
-      createdAt: iso(l.createdAt),
-      updatedAt: iso(l.updatedAt),
-      unitName: l.unit?.name ?? null,
-      subjectName: l.unit?.subject?.name ?? null,
-      stream: l.unit?.subject?.stream ?? null,
-    };
+  return cacheWrap(CACHE_KEYS.CONTENT_ITEMS, 60, async () => {
+    const [lessons, pubLessons, quizzes, pubQuizzes] = await Promise.all([
+      strapi.db.query(LESSON).findMany({
+        where: { publishedAt: null },
+        orderBy: [{ createdAt: 'desc' }],
+        populate: { unit: { populate: { subject: true } }, notes: true },
+      }) as Promise<Row[]>,
+      publishedDocIds(strapi, LESSON),
+      strapi.db.query(QUIZ).findMany({
+        where: { publishedAt: null },
+        orderBy: [{ createdAt: 'desc' }],
+        populate: { unit: { populate: { subject: true } }, subject: true },
+      }) as Promise<Row[]>,
+      publishedDocIds(strapi, QUIZ),
+    ]);
+
+    const lessonItems = lessons.map((l) => {
+      const published = pubLessons.has(l.documentId);
+      const firstNote = [...(l.notes || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
+      return {
+        id: l.id,
+        resourceType: 'lesson' as const,
+        title: l.title,
+        lessonType: l.lessonType,
+        instructor: l.instructor,
+        authorName: l.authorName,
+        authorEmail: l.authorEmail,
+        reviewer: l.reviewer,
+        reviewerEmail: l.reviewerEmail,
+        reviewNotes: l.reviewNotes,
+        targetDifficulty: l.targetDifficulty,
+        durationMin: l.durationMin,
+        summary: l.summary,
+        bodyHtml: l.bodyHtml || firstNote?.content || null,
+        videoUrl: l.videoUrl,
+        tags: Array.isArray(l.tags) ? l.tags : [],
+        status: lessonStatus(l.reviewStatus, published),
+        isVisible: published,
+        createdAt: iso(l.createdAt),
+        updatedAt: iso(l.updatedAt),
+        unitName: l.unit?.name ?? null,
+        subjectName: l.unit?.subject?.name ?? null,
+        stream: l.unit?.subject?.stream ?? null,
+      };
+    });
+
+    const quizItems = quizzes.map((q) => {
+      const published = pubQuizzes.has(q.documentId);
+      return {
+        id: 1000000 + Number(q.id),
+        quizId: q.id,
+        resourceType: 'quiz' as const,
+        title: q.title,
+        lessonType: q.isMock ? 'Mock Exam' : 'Quiz',
+        instructor: q.authorName || null,
+        authorName: q.authorName || 'CMS Staff',
+        authorEmail: q.authorEmail || null,
+        reviewer: null,
+        reviewerEmail: null,
+        reviewNotes: null,
+        targetDifficulty: 'Intermediate',
+        durationMin: q.durationMin || 0,
+        summary: q.description || '',
+        bodyHtml: null,
+        videoUrl: null,
+        tags: [],
+        status: (published ? 'Published' : 'Draft') as UiStatus,
+        isVisible: published,
+        createdAt: iso(q.createdAt),
+        updatedAt: iso(q.updatedAt),
+        unitName: q.unit?.name ?? null,
+        subjectName: q.unit?.subject?.name ?? q.subject?.name ?? null,
+        stream: q.unit?.subject?.stream ?? q.subject?.stream ?? null,
+      };
+    });
+
+    return [...lessonItems, ...quizItems].sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta;
+    });
   });
 }
 
 export async function getQuizzes(strapi: Core.Strapi) {
-  const [quizzes, pub] = await Promise.all([
-    strapi.db.query(QUIZ).findMany({
-      where: { publishedAt: null },
-      orderBy: [{ createdAt: 'desc' }],
-      populate: {
-        subject: { select: ['id'] },
-        unit: { select: ['id'] },
-        markingScheme: true,
-        wiwaranaPdf: true,
-        questions: { populate: { image: true, wiwaranaImage: true, options: true } },
-      },
-    }) as Promise<Row[]>,
-    publishedDocIds(strapi, QUIZ),
-  ]);
-  return quizzes.map((q) => ({
-    ...mapQuiz(q, pub.has(q.documentId)),
-    questions: [...(q.questions || [])]
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map((qq: Row) => ({
-        id: qq.id,
-        quizId: q.id,
-        type: qq.type,
-        textMarkdown: qq.text,
-        imageUrl: publicUrl(qq.image?.url) || qq.imageUrl || null,
-        explanation: qq.explanation || '',
-        wiwaranaImageUrl: publicUrl(qq.wiwaranaImage?.url) || qq.wiwaranaImageUrl || null,
-        unitName: qq.unitName,
-        points: qq.points,
-        orderIndex: qq.order ?? 0,
-        options: (qq.options || []).map((o: Row) => ({
-          id: o.id,
-          questionId: qq.id,
-          text: o.text,
-          imageUrl: o.imageUrl,
-          isCorrect: !!o.isCorrect,
+  return cacheWrap(CACHE_KEYS.QUIZZES, 60, async () => {
+    const [quizzes, pub] = await Promise.all([
+      strapi.db.query(QUIZ).findMany({
+        where: { publishedAt: null },
+        orderBy: [{ createdAt: 'desc' }],
+        populate: {
+          subject: { select: ['id'] },
+          unit: { select: ['id'] },
+          markingScheme: true,
+          wiwaranaPdf: true,
+          questions: { populate: { image: true, wiwaranaImage: true, options: true } },
+        },
+      }) as Promise<Row[]>,
+      publishedDocIds(strapi, QUIZ),
+    ]);
+    return quizzes.map((q) => ({
+      ...mapQuiz(q, pub.has(q.documentId)),
+      questions: [...(q.questions || [])]
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map((qq: Row) => ({
+          id: qq.id,
+          quizId: q.id,
+          type: qq.type,
+          textMarkdown: qq.text,
+          imageUrl: publicUrl(qq.image?.url) || qq.imageUrl || null,
+          explanation: qq.explanation || '',
+          wiwaranaImageUrl: publicUrl(qq.wiwaranaImage?.url) || qq.wiwaranaImageUrl || null,
+          unitName: qq.unitName,
+          points: qq.points,
+          orderIndex: qq.order ?? 0,
+          options: (qq.options || []).map((o: Row) => ({
+            id: o.id,
+            questionId: qq.id,
+            text: o.text,
+            imageUrl: o.imageUrl,
+            isCorrect: !!o.isCorrect,
+          })),
         })),
-      })),
-  }));
+    }));
+  });
 }
 
 // --------------------------------------------------------------------------
@@ -323,6 +376,7 @@ export async function createSubject(strapi: Core.Strapi, s: CmsSession, input: R
       color: input.colorScheme || 'blue',
     } as any,
   });
+  await invalidateCurriculumCache();
   return { id: doc.id, documentId: doc.documentId, name: doc.name, code: doc.code, stream };
 }
 
@@ -341,6 +395,7 @@ export async function createUnit(strapi: Core.Strapi, s: CmsSession, input: Row)
       order: unitNum,
     } as any,
   });
+  await invalidateCurriculumCache();
   return { id: doc.id, documentId: doc.documentId, name: doc.name, unitNumber: unitNum };
 }
 
@@ -572,6 +627,7 @@ export async function createLesson(strapi: Core.Strapi, s: CmsSession, input: Ro
   }
   const created = { id: doc.id, documentId: doc.documentId, title: doc.title, authorEmail: doc.authorEmail };
   if (target.reviewStatus === 'in_review') await notify(strapi, s, created, 'submitted');
+  await invalidateCurriculumCache();
   return { ...created, lessonNumber, status: lessonStatus(target.reviewStatus, !!target.publish) };
 }
 
@@ -651,6 +707,7 @@ export async function updateLesson(strapi: Core.Strapi, s: CmsSession, id: numbe
   if (data.reviewStatus === 'changes_requested' && draft.reviewStatus !== 'changes_requested') {
     await notify(strapi, s, lesson, 'revision');
   }
+  await invalidateCurriculumCache();
   return { id: draft.id, status: lessonStatus(finalReview, published) };
 }
 
@@ -691,11 +748,14 @@ export async function createQuiz(strapi: Core.Strapi, s: CmsSession, input: Row)
       durationMin: Number(input.durationMinutes) || 45,
       wiwarana: String(input.wiwarana || ''),
       wiwaranaUrl: input.wiwaranaUrl ? String(input.wiwaranaUrl).slice(0, 500) : null,
+      authorName: s.name,
+      authorEmail: s.email,
     } as any,
   });
   if (input.status === 'Published' && canApproveContent(s)) {
     await strapi.documents(QUIZ).publish({ documentId: doc.documentId });
   }
+  await invalidateCurriculumCache();
   return { id: doc.id, documentId: doc.documentId, title: doc.title };
 }
 
@@ -783,6 +843,7 @@ export async function updateQuiz(strapi: Core.Strapi, s: CmsSession, id: number 
     // Approver edits to a live quiz go live straight away, like lessons.
     await strapi.documents(QUIZ).publish({ documentId: draft.documentId });
   }
+  await invalidateCurriculumCache();
   return { id: draft.id, isVisible: published };
 }
 
@@ -819,6 +880,7 @@ export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: str
     const draft = await draftRow(strapi, QUIZ, n);
     await strapi.documents(QUIZ).delete({ documentId: draft.documentId });
   }
+  await invalidateCurriculumCache();
 }
 
 export { displayName };

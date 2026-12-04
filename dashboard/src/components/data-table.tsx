@@ -319,11 +319,26 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("type", {
     header: "Format",
-    cell: ({ row }) => (
-      <span className="text-xs text-muted-foreground whitespace-nowrap">
-        {row.original.type}
-      </span>
-    ),
+    cell: ({ row }) => {
+      const isQuiz = row.original.resourceType === "quiz";
+      return (
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
+          <Badge
+            variant="outline"
+            className={
+              isQuiz
+                ? "text-[10px] font-semibold border-violet-500/40 text-violet-600 dark:text-violet-400 bg-violet-500/10"
+                : "text-[10px] font-semibold border-sky-500/40 text-sky-600 dark:text-sky-400 bg-sky-500/10"
+            }
+          >
+            {isQuiz ? "Quiz" : "Lesson"}
+          </Badge>
+          <span className="text-xs text-muted-foreground">
+            {row.original.type}
+          </span>
+        </div>
+      );
+    },
   }),
   columnHelper.accessor("status", {
     header: "Status",
@@ -348,6 +363,34 @@ const columns = columnHelper.columns([
     cell: ({ row }) => (
       <span className="text-xs text-muted-foreground">
         {row.original.reviewer}
+      </span>
+    ),
+  }),
+  columnHelper.accessor("createdAt", {
+    header: "Created",
+    cell: ({ row }) => (
+      <span className="text-xs text-muted-foreground whitespace-nowrap">
+        {row.original.createdAt
+          ? new Date(row.original.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })
+          : "—"}
+      </span>
+    ),
+  }),
+  columnHelper.accessor("updatedAt", {
+    header: "Updated",
+    cell: ({ row }) => (
+      <span className="text-xs text-muted-foreground whitespace-nowrap">
+        {row.original.updatedAt
+          ? new Date(row.original.updatedAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })
+          : "—"}
       </span>
     ),
   }),

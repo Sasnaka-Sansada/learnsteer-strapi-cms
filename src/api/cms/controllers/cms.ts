@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
+import { CACHE_KEYS, cacheWrap, invalidateUsersCache } from '../../../cms/cache';
 import * as curriculum from '../../../cms/curriculum';
 import { sendLoggedEmail } from '../../../cms/mail';
 import { getMaintenanceState, setMaintenanceState } from '../../../cms/maintenance';
@@ -20,6 +21,7 @@ import {
   roleOf,
   splitName,
   toSession,
+  touchUserActivity,
   upsertProfile,
 } from '../../../cms/users';
 import { syncAll } from '../../../sync/student-sync';
@@ -73,6 +75,16 @@ async function run(ctx: Ctx, fn: () => Promise<unknown>) {
 function mapUser(u: AdminUserRow, profile?: any) {
   const s = toSession(u, profile);
   const isPending = profile?.approvalStatus === 'pending' && !u.isActive;
+  const lastActiveRaw = profile?.lastActiveAt || u.updatedAt || null;
+  const lastActiveFormatted = lastActiveRaw
+    ? new Date(lastActiveRaw).toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
   return {
     id: u.id,
     email: u.email,
@@ -86,9 +98,8 @@ function mapUser(u: AdminUserRow, profile?: any) {
     simulationCompleted: Boolean(profile?.simulationCompleted),
     department: profile?.department || 'General Academic',
     contentCount: 0,
-    lastActive: u.updatedAt
-      ? new Date(u.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-      : '—',
+    lastActive: lastActiveFormatted,
+    lastActiveAt: lastActiveRaw ? new Date(lastActiveRaw).toISOString() : null,
     createdAt: u.createdAt ? new Date(u.createdAt).toISOString().split('T')[0] : '',
     deletedAt: u.isActive ? null : u.updatedAt ?? null,
   };
@@ -149,6 +160,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       };
       return;
     }
+    await touchUserActivity(strapi, user.id, true);
     ctx.body = {
       success: true,
       token: signSession(user.id),
@@ -279,12 +291,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   // ---------------------------------------------------------------- users
   async listUsers(ctx: Ctx) {
     await run(ctx, async () => {
-      const users = (await strapi.db.query('admin::user').findMany({
-        orderBy: { createdAt: 'desc' },
-        populate: ['roles'],
-      })) as AdminUserRow[];
-      const profiles = await getProfiles(strapi, users.map((u) => u.id));
-      return users.map((u) => mapUser(u, profiles.get(u.id)));
+      return cacheWrap(CACHE_KEYS.USERS, 30, async () => {
+        const users = (await strapi.db.query('admin::user').findMany({
+          orderBy: { createdAt: 'desc' },
+          populate: ['roles'],
+        })) as AdminUserRow[];
+        const profiles = await getProfiles(strapi, users.map((u) => u.id));
+        return users.map((u) => mapUser(u, profiles.get(u.id)));
+      });
     });
   },
 
