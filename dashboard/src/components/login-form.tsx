@@ -68,6 +68,38 @@ export function LoginForm({
   const [password, setPassword] = React.useState("");
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [forgotSending, setForgotSending] = React.useState(false);
+  const [forgotCooldownSec, setForgotCooldownSec] = React.useState(0);
+
+  // Sync 3-minute forgot-password cooldown from localStorage when email changes
+  React.useEffect(() => {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) {
+      setForgotCooldownSec(0);
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(`ls_forgot_pwd_${normalized}`);
+      if (!raw) {
+        setForgotCooldownSec(0);
+        return;
+      }
+      const expiresAt = Number(raw);
+      const remaining = Math.ceil((expiresAt - Date.now()) / 1000);
+      setForgotCooldownSec(remaining > 0 ? remaining : 0);
+    } catch {
+      setForgotCooldownSec(0);
+    }
+  }, [email]);
+
+  // Countdown tick for forgot-password cooldown
+  React.useEffect(() => {
+    if (forgotCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setForgotCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [forgotCooldownSec > 0]);
 
   // Sign-up state
   const [signupName, setSignupName] = React.useState("");
@@ -397,24 +429,47 @@ export function LoginForm({
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      className="text-xs text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
-                      disabled={isSubmitting}
+                      className="text-xs text-muted-foreground hover:text-foreground underline-offset-4 hover:underline disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
+                      disabled={isSubmitting || forgotSending || forgotCooldownSec > 0}
                       onClick={async () => {
+                        if (forgotSending || forgotCooldownSec > 0) return;
                         const parsed = LoginSchema.shape.email.safeParse(email);
                         if (!parsed.success) {
                           setErrors({ email: "Enter your email above first." });
                           return;
                         }
+                        const normalized = parsed.data.trim().toLowerCase();
                         setErrors({});
-                        const r = await forgotPasswordAction(parsed.data);
-                        if (r.success) {
-                          toast.success("If an account exists for that email, a reset link has been sent.");
-                        } else {
-                          toast.error(r.error || "Could not send reset email.");
+                        setForgotSending(true);
+                        try {
+                          const r = await forgotPasswordAction(normalized);
+                          if (r.success) {
+                            const cooldown = 180;
+                            try {
+                              window.localStorage.setItem(
+                                `ls_forgot_pwd_${normalized}`,
+                                String(Date.now() + cooldown * 1000)
+                              );
+                            } catch {
+                              // ignore storage errors
+                            }
+                            setForgotCooldownSec(cooldown);
+                            toast.success(
+                              "If an account exists for that email, a reset link has been sent. You can request another in 3 minutes."
+                            );
+                          } else {
+                            toast.error(r.error || "Could not send reset email.");
+                          }
+                        } finally {
+                          setForgotSending(false);
                         }
                       }}
                     >
-                      Forgot password?
+                      {forgotSending
+                        ? "Sending reset link..."
+                        : forgotCooldownSec > 0
+                          ? `Resend in ${Math.floor(forgotCooldownSec / 60)}m ${String(forgotCooldownSec % 60).padStart(2, "0")}s`
+                          : "Forgot password?"}
                     </button>
 
                     {isLocked && preservedSession && showAdminLogin && (

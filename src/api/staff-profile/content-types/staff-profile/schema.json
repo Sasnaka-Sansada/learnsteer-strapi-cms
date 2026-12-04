@@ -26,6 +26,9 @@
       "type": "boolean",
       "default": false
     },
+    "simulationVersion": {
+      "type": "string"
+    },
     "lastActiveAt": {
       "type": "datetime"
     }

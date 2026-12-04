@@ -1,6 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
-import { CACHE_KEYS, cacheWrap, invalidateUsersCache } from '../../../cms/cache';
+import { CACHE_KEYS, cacheGet, cacheSet, cacheWrap, invalidateUsersCache } from '../../../cms/cache';
 import * as curriculum from '../../../cms/curriculum';
 import { sendLoggedEmail } from '../../../cms/mail';
 import { getMaintenanceState, setMaintenanceState } from '../../../cms/maintenance';
@@ -11,11 +11,13 @@ import {
   CmsRole,
   CmsSession,
   ALL_PERMISSIONS,
+  CURRENT_SIMULATION_VERSION,
   canCreateAdmins,
   canManageTargetRole,
   canManageUsers,
   displayName,
   getProfiles,
+  isSimulationUpToDate,
   loadAdminUser,
   roleIdFor,
   roleOf,
@@ -95,7 +97,8 @@ function mapUser(u: AdminUserRow, profile?: any) {
     permissions: s.permissions,
     status: isPending ? 'Pending' : u.isActive ? 'Active' : 'Inactive',
     approvalStatus: profile?.approvalStatus || 'approved',
-    simulationCompleted: Boolean(profile?.simulationCompleted),
+    simulationCompleted: isSimulationUpToDate(profile),
+    simulationVersion: profile?.simulationVersion ?? null,
     department: profile?.department || 'General Academic',
     contentCount: 0,
     lastActive: lastActiveFormatted,
@@ -229,8 +232,34 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
   async completeSimulation(ctx: Ctx) {
     await run(ctx, async () => {
-      await upsertProfile(strapi, session(ctx).userId, { simulationCompleted: true });
-      return { simulationCompleted: true };
+      const s = session(ctx);
+      const body = ctx.request.body || {};
+      const version = String(body.simulationVersion || CURRENT_SIMULATION_VERSION);
+      const durationSeconds = Number.isFinite(Number(body.durationSeconds)) ? Math.max(0, Math.round(Number(body.durationSeconds))) : null;
+      const completedSteps = Number.isFinite(Number(body.completedSteps)) ? Math.max(0, Math.round(Number(body.completedSteps))) : null;
+      const totalSteps = Number.isFinite(Number(body.totalSteps)) ? Math.max(0, Math.round(Number(body.totalSteps))) : null;
+
+      await upsertProfile(strapi, s.userId, {
+        simulationCompleted: true,
+        simulationVersion: version,
+      });
+
+      await strapi.documents('api::simulation-log.simulation-log' as any).create({
+        data: {
+          adminUserId: s.userId,
+          userName: s.name,
+          userEmail: s.email,
+          userRole: s.role,
+          simulationVersion: version,
+          eventType: 'completed',
+          durationSeconds,
+          completedSteps,
+          totalSteps,
+          triggeredBy: s.name,
+        },
+      });
+
+      return { simulationCompleted: true, simulationVersion: version };
     });
   },
 
@@ -241,7 +270,35 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async forgotPassword(ctx: Ctx) {
     // Uses Strapi's own reset flow: emails a link to /admin/auth/reset-password.
     const email = String(ctx.request.body?.email ?? '').trim().toLowerCase();
-    const known = email ? await strapi.db.query('admin::user').findOne({ where: { email, isActive: true }, populate: ['roles'] }) : null;
+    if (!email) {
+      ctx.status = 400;
+      ctx.body = { success: false, error: 'Please enter a valid email address.' };
+      return;
+    }
+
+    const COOLDOWN_SEC = 180; // 3 minutes
+    const cooldownKey = `cms:forgot-pwd:${email}`;
+    const sentAtMs = await cacheGet<number>(cooldownKey);
+    if (sentAtMs) {
+      const elapsedSec = Math.floor((Date.now() - sentAtMs) / 1000);
+      const remaining = Math.max(1, COOLDOWN_SEC - elapsedSec);
+      const mins = Math.floor(remaining / 60);
+      const secs = remaining % 60;
+      const waitLabel = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+      ctx.status = 429;
+      ctx.body = {
+        success: false,
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: remaining,
+        error: `A password reset email was already sent. Please wait ${waitLabel} before trying again.`,
+      };
+      return;
+    }
+
+    // Set cooldown immediately to guard against rapid double-clicks / concurrent requests
+    await cacheSet(cooldownKey, Date.now(), COOLDOWN_SEC);
+
+    const known = await strapi.db.query('admin::user').findOne({ where: { email, isActive: true }, populate: ['roles'] });
     if (known) {
       const smtp = !!process.env.SMTP_HOST;
       let error: string | null = smtp ? null : 'SMTP not configured (set SMTP_HOST, SMTP_USER, SMTP_PASS)';
@@ -429,8 +486,97 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       }
       // enabled=true means simulation will run on next login (simulationCompleted=false)
       const enabled = Boolean(ctx.request.body?.enabled);
-      await upsertProfile(strapi, id, { simulationCompleted: !enabled });
-      return { simulationCompleted: !enabled };
+      await upsertProfile(strapi, id, {
+        simulationCompleted: !enabled,
+        simulationVersion: enabled ? null : CURRENT_SIMULATION_VERSION,
+      });
+      await strapi.documents('api::simulation-log.simulation-log' as any).create({
+        data: {
+          adminUserId: id,
+          userName: displayName(user),
+          userEmail: user.email,
+          userRole: targetRole,
+          simulationVersion: CURRENT_SIMULATION_VERSION,
+          eventType: enabled ? 're_enabled' : 'marked_done',
+          triggeredBy: s.name,
+        },
+      });
+      return { simulationCompleted: !enabled, simulationVersion: enabled ? null : CURRENT_SIMULATION_VERSION };
+    });
+  },
+
+  async simulationLogs(ctx: Ctx) {
+    const s = session(ctx);
+    if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to view simulation logs.');
+    await run(ctx, async () => {
+      const [logs, users] = await Promise.all([
+        strapi.db.query('api::simulation-log.simulation-log' as any).findMany({
+          orderBy: { createdAt: 'desc' },
+          limit: 250,
+        }) as Promise<any[]>,
+        strapi.db.query('admin::user').findMany({
+          where: { isActive: true },
+          populate: ['roles'],
+        }) as Promise<AdminUserRow[]>,
+      ]);
+      const profiles = await getProfiles(strapi, users.map((u) => u.id));
+      const completedCurrent = users.filter((u) => isSimulationUpToDate(profiles.get(u.id))).length;
+      const pendingCurrent = users.length - completedCurrent;
+      const totalCompletions = logs.filter((l) => l.eventType === 'completed').length;
+
+      return {
+        currentVersion: CURRENT_SIMULATION_VERSION,
+        stats: {
+          activeUsers: users.length,
+          completedCurrent,
+          pendingCurrent,
+          totalCompletions,
+        },
+        logs: logs.map((l) => ({
+          id: l.id,
+          adminUserId: l.adminUserId,
+          userName: l.userName,
+          userEmail: l.userEmail,
+          userRole: l.userRole,
+          simulationVersion: l.simulationVersion,
+          eventType: l.eventType,
+          durationSeconds: l.durationSeconds ?? null,
+          completedSteps: l.completedSteps ?? null,
+          totalSteps: l.totalSteps ?? null,
+          triggeredBy: l.triggeredBy ?? null,
+          createdAt: l.createdAt ? new Date(l.createdAt).toISOString() : null,
+        })),
+      };
+    });
+  },
+
+  async resetAllSimulations(ctx: Ctx) {
+    const s = session(ctx);
+    if (s.role !== 'Super Administrator' && s.role !== 'Developer') {
+      return ctx.forbidden('Only Super Administrators and Developers can reset simulations for all users.');
+    }
+    await run(ctx, async () => {
+      const profiles = (await strapi.db.query('api::staff-profile.staff-profile').findMany({})) as any[];
+      for (const p of profiles) {
+        await strapi.db.query('api::staff-profile.staff-profile').update({
+          where: { id: p.id },
+          data: { simulationCompleted: false, simulationVersion: null },
+        });
+      }
+      await invalidateUsersCache();
+      await strapi.documents('api::simulation-log.simulation-log' as any).create({
+        data: {
+          adminUserId: s.userId,
+          userName: s.name,
+          userEmail: s.email,
+          userRole: s.role,
+          simulationVersion: CURRENT_SIMULATION_VERSION,
+          eventType: 'reset_all',
+          triggeredBy: s.name,
+          metadata: { affectedProfiles: profiles.length },
+        },
+      });
+      return { resetCount: profiles.length, currentVersion: CURRENT_SIMULATION_VERSION };
     });
   },
 

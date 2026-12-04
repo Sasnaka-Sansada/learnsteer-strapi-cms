@@ -176,7 +176,7 @@ export function MaintenanceBanner({
               {isLocked
                 ? "Maintenance Lockdown:"
                 : isDeploy
-                  ? "Deployment Maintenance:"
+                  ? "Platform Update:"
                   : isOffline
                     ? "Service Updating:"
                     : "Maintenance Mode:"}
@@ -189,7 +189,7 @@ export function MaintenanceBanner({
                 (Dashboard access blocked - user sessions preserved)
               </span>
             ) : (
-              (data.deployedRevision || data.updatedBy) && (
+              isSuperOrDev && (data.deployedRevision || data.updatedBy) && (
                 <span className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
                   {data.deployedRevision
                     ? `(${data.deployedRevision})`

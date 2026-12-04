@@ -100,15 +100,18 @@ interface RectBox {
   height: number;
 }
 
+export const CURRENT_SIMULATION_VERSION = "2026.12.05-v2";
+
 export function SimulationDemo() {
   const router = useRouter();
   const pathname = usePathname();
   const { currentUser, setCurrentUser } = useAuthStore();
+  const startedAtRef = React.useRef<number>(Date.now());
 
   const shouldShow = Boolean(currentUser && currentUser.simulationCompleted === false);
   const role = currentUser?.role || "Content Creator";
   const isSuperAdmin = role === "Super Administrator";
-  const isAdmin = role === "Administrator" || isSuperAdmin;
+  const isAdmin = role === "Administrator" || role === "Developer" || isSuperAdmin;
   const isApprover = role === "Content Approver" || isAdmin;
 
   // Build role-tailored campaign missions
@@ -117,10 +120,10 @@ export function SimulationDemo() {
       {
         id: "briefing",
         code: "MISSION 01",
-        title: "Command Center Orientation",
-        subtitle: `Clearance Level: ${role}`,
-        coachLine: `Welcome aboard, ${currentUser?.name?.split(" ")[0] || "Agent"}! Let's run a hands-on training campaign across the live LearnSteer CMS workspace. Don't worry — all exercises run in a safe sandbox.`,
-        hint: "Look at the highlighted sidebar on the left to see the modules unlocked for your role, then click Start Campaign.",
+        title: `Command Center Orientation (${CURRENT_SIMULATION_VERSION})`,
+        subtitle: `Clearance Level: ${role} • What's New: Common Dashboard, Quiz Creators, Mini-Dashboards & Direct Publish`,
+        coachLine: `Welcome aboard, ${currentUser?.name?.split(" ")[0] || "Agent"}! New features are live: unified Dashboard with Created/Updated dates for Lessons & Quizzes, Quiz Creator names, Curriculum & Quiz overview dashboards, Developer role & direct Publish, exact Last Active timestamps with 90-day auto-inactivation, Maintenance Lockdown, and Redis/LRU caching. Let's run your hands-on training campaign!`,
+        hint: "Review the latest platform updates and highlighted sidebar modules, then click Start Campaign.",
         route: "/dashboard",
         spotlightTarget: "sidebar",
         xpReward: 100,
@@ -409,12 +412,18 @@ export function SimulationDemo() {
 
   const handleClaimCertificate = async () => {
     setCompleting(true);
-    const res = await completeSimulationAction();
+    const durationSeconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+    const res = await completeSimulationAction({
+      simulationVersion: CURRENT_SIMULATION_VERSION,
+      durationSeconds,
+      completedSteps: missions.length,
+      totalSteps: missions.length,
+    });
     setCompleting(false);
     if (res.success && currentUser) {
       playChime("victory", muted);
       setCurrentUser({ ...currentUser, simulationCompleted: true });
-      toast.success(`Certification unlocked (${xp} XP)! Welcome to LearnSteer CMS.`);
+      toast.success(`Certification unlocked (${xp} XP • ${CURRENT_SIMULATION_VERSION})! Welcome to LearnSteer CMS.`);
     } else {
       toast.error(res.error || "Could not complete simulation.");
     }

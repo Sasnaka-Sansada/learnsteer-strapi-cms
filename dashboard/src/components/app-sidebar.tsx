@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   LayoutDashboardIcon,
   BookOpenIcon,
+  SparklesIcon,
   CheckSquareIcon,
   ClipboardListIcon,
   UsersIcon,
@@ -96,6 +97,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             url: "/dashboard/users",
             icon: <UsersIcon className="size-4" />,
             active: pathname === "/dashboard/users",
+          },
+          {
+            title: "Simulations",
+            url: "/dashboard/simulations",
+            icon: <SparklesIcon className="size-4" />,
+            active: pathname === "/dashboard/simulations",
           },
         ]
       : []),

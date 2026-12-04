@@ -52,6 +52,9 @@ export default {
     r('GET', '/emails', 'emailLogs'),
     r('DELETE', '/emails', 'clearEmailLogs'),
 
+    r('GET', '/simulations/logs', 'simulationLogs'),
+    r('POST', '/simulations/reset-all', 'resetAllSimulations'),
+
     r('POST', '/upload', 'upload'),
     r('POST', '/sync/student-platform', 'syncStudentPlatform'),
 

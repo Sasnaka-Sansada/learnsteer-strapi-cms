@@ -39,6 +39,9 @@ export interface AdminUserRow {
   roles?: { id: number; code: string; name: string }[];
 }
 
+/** Bump this version whenever new CMS features are deployed so all users go through the updated simulation. */
+export const CURRENT_SIMULATION_VERSION = '2026.12.05-v2';
+
 export interface CmsSession {
   userId: number;
   email: string;
@@ -48,6 +51,7 @@ export interface CmsSession {
   permissions: CmsPermission[];
   department: string;
   simulationCompleted: boolean;
+  simulationVersion: string | null;
 }
 
 export type StaffProfile = {
@@ -57,8 +61,13 @@ export type StaffProfile = {
   roleOverride?: 'Administrator' | 'Developer' | null;
   approvalStatus?: 'approved' | 'pending' | 'rejected' | null;
   simulationCompleted?: boolean | null;
+  simulationVersion?: string | null;
   lastActiveAt?: string | null;
 };
+
+export function isSimulationUpToDate(profile?: StaffProfile): boolean {
+  return Boolean(profile?.simulationCompleted && profile?.simulationVersion === CURRENT_SIMULATION_VERSION);
+}
 
 export function roleOf(user: AdminUserRow, profile?: StaffProfile): CmsRole {
   const codes = new Set((user.roles || []).map((r) => r.code));
@@ -137,7 +146,8 @@ export function toSession(user: AdminUserRow, profile?: StaffProfile): CmsSessio
     avatar: profile?.avatar ?? null,
     permissions: permissionsFor(role, profile),
     department: profile?.department || 'Academic Operations',
-    simulationCompleted: Boolean(profile?.simulationCompleted),
+    simulationCompleted: isSimulationUpToDate(profile),
+    simulationVersion: profile?.simulationVersion ?? null,
   };
 }
 

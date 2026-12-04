@@ -88,10 +88,18 @@ export async function signupAction(formData: {
 }
 
 /**
- * Server Action: Mark the first-time interactive CMS simulation demo as completed.
+ * Server Action: Mark the interactive CMS simulation demo as completed for the current version.
  */
-export async function completeSimulationAction(): Promise<{ success: boolean; error?: string }> {
-  const r = await cmsFetch("/auth/complete-simulation", { method: "POST" });
+export async function completeSimulationAction(payload?: {
+  simulationVersion?: string;
+  durationSeconds?: number;
+  completedSteps?: number;
+  totalSteps?: number;
+}): Promise<{ success: boolean; error?: string }> {
+  const r = await cmsFetch("/auth/complete-simulation", {
+    method: "POST",
+    body: payload || {},
+  });
   return r.success ? { success: true } : { success: false, error: r.error };
 }
 
