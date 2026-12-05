@@ -69,6 +69,7 @@ export interface EducationalContent {
   id: number;
   resourceType?: "lesson" | "quiz";
   quizId?: number;
+  legacyId?: number | null;
   title: string;
   category: ContentCategory | string;
   type: ContentType | string;

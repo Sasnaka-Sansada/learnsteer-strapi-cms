@@ -439,7 +439,7 @@ export function CurriculumCardExplorer() {
                     Couldn&apos;t load the curriculum.
                   </p>
                   <p className="text-xs text-muted-foreground break-words">{loadError}</p>
-                  <Button size="sm" variant="outline" onClick={() => loadHierarchyFromDb()}>
+                  <Button size="sm" variant="outline" onClick={() => loadHierarchyFromDb(true)}>
                     Retry
                   </Button>
                 </div>

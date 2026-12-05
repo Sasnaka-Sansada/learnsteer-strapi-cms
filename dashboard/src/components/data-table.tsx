@@ -321,17 +321,19 @@ const columns = columnHelper.columns([
     header: "Format",
     cell: ({ row }) => {
       const isQuiz = row.original.resourceType === "quiz";
+      const dbId = isQuiz ? (row.original.quizId ?? row.original.id) : row.original.id;
       return (
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           <Badge
             variant="outline"
+            title={`${isQuiz ? "Quiz" : "Lesson"} DB ID: #${dbId}${row.original.legacyId ? ` • Synced Student DB ID: #${row.original.legacyId}` : ""}`}
             className={
               isQuiz
-                ? "text-[10px] font-semibold border-violet-500/40 text-violet-600 dark:text-violet-400 bg-violet-500/10"
-                : "text-[10px] font-semibold border-sky-500/40 text-sky-600 dark:text-sky-400 bg-sky-500/10"
+                ? "text-[10px] font-semibold font-mono border-violet-500/40 text-violet-600 dark:text-violet-400 bg-violet-500/10"
+                : "text-[10px] font-semibold font-mono border-sky-500/40 text-sky-600 dark:text-sky-400 bg-sky-500/10"
             }
           >
-            {isQuiz ? "Quiz" : "Lesson"}
+            {isQuiz ? `Quiz #${dbId}` : `Lesson #${dbId}`}
           </Badge>
           <span className="text-xs text-muted-foreground">
             {row.original.type}

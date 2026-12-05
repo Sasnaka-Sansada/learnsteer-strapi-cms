@@ -38,6 +38,7 @@ export default {
     r('GET', '/hierarchy', 'hierarchy'),
     r('GET', '/content', 'contentItems'),
     r('GET', '/quizzes', 'quizzes'),
+    r('GET', '/quizzes/:id', 'quizById'),
     r('POST', '/subjects', 'createSubject'),
     r('POST', '/units', 'createUnit'),
     r('POST', '/lessons', 'createLesson'),

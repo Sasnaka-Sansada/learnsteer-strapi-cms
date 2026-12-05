@@ -124,6 +124,7 @@ function mapQuiz(q: Row, published: boolean) {
   return {
     id: q.id,
     documentId: q.documentId,
+    legacyId: q.legacyId ?? null,
     title: q.title,
     description: q.description,
     authorName: q.authorName || null,
@@ -270,6 +271,7 @@ export async function getContentItems(strapi: Core.Strapi) {
       return {
         id: 1000000 + Number(q.id),
         quizId: q.id,
+        legacyId: q.legacyId ?? null,
         resourceType: 'quiz' as const,
         title: q.title,
         lessonType: q.isMock ? 'Mock Exam' : 'Quiz',
@@ -303,6 +305,92 @@ export async function getContentItems(strapi: Core.Strapi) {
   });
 }
 
+function mapQuizQuestions(q: Row) {
+  return [...(q.questions || [])]
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((qq: Row) => ({
+      id: qq.id,
+      quizId: q.id,
+      type: qq.type,
+      textMarkdown: qq.text,
+      imageUrl: publicUrl(qq.image?.url) || qq.imageUrl || null,
+      explanation: qq.explanation || '',
+      wiwaranaImageUrl: publicUrl(qq.wiwaranaImage?.url) || qq.wiwaranaImageUrl || null,
+      unitName: qq.unitName,
+      points: qq.points,
+      orderIndex: qq.order ?? 0,
+      options: (qq.options || []).map((o: Row) => ({
+        id: o.id,
+        questionId: qq.id,
+        text: o.text,
+        imageUrl: o.imageUrl,
+        isCorrect: !!o.isCorrect,
+      })),
+    }));
+}
+
+/** Lightweight quiz list (omits nested questions/options/media) for fast sidebar & dashboard rendering. */
+export async function getQuizzesSummary(strapi: Core.Strapi) {
+  return cacheWrap(CACHE_KEYS.QUIZZES_SUMMARY, 60, async () => {
+    const [quizzes, pub] = await Promise.all([
+      strapi.db.query(QUIZ).findMany({
+        where: { publishedAt: null },
+        orderBy: [{ createdAt: 'desc' }],
+        populate: {
+          subject: { select: ['id'] },
+          unit: { select: ['id'] },
+          markingScheme: true,
+          wiwaranaPdf: true,
+          questions: { select: ['id', 'explanation', 'wiwaranaImageUrl'] },
+        },
+      }) as Promise<Row[]>,
+      publishedDocIds(strapi, QUIZ),
+    ]);
+    return quizzes.map((q) => {
+      const qs = Array.isArray(q.questions) ? q.questions : [];
+      const mapped = mapQuiz(q, pub.has(q.documentId));
+      return {
+        ...mapped,
+        questionCount: qs.length,
+        hasWiwarana: Boolean(
+          mapped.wiwarana ||
+            mapped.wiwaranaUrl ||
+            qs.some((qq: Row) => Boolean(qq.explanation || qq.wiwaranaImageUrl))
+        ),
+        questions: [],
+      };
+    });
+  });
+}
+
+/** Single full quiz with all nested questions, options, and media (loaded on-demand when clicked). */
+export async function getQuizById(strapi: Core.Strapi, id: number | string) {
+  const n = Number(id);
+  if (!Number.isInteger(n)) throw new errors.NotFoundError('Quiz not found');
+  return cacheWrap(`${CACHE_KEYS.QUIZ_PREFIX}${n}`, 60, async () => {
+    const draft = await draftRow(strapi, QUIZ, n, {
+      subject: { select: ['id'] },
+      unit: { select: ['id'] },
+      markingScheme: true,
+      wiwaranaPdf: true,
+      questions: { populate: { image: true, wiwaranaImage: true, options: true } },
+    });
+    const pub = await isPublished(strapi, QUIZ, draft.documentId);
+    const questions = mapQuizQuestions(draft);
+    const mapped = mapQuiz(draft, pub);
+    return {
+      ...mapped,
+      questionCount: questions.length,
+      hasWiwarana: Boolean(
+        mapped.wiwarana ||
+          mapped.wiwaranaUrl ||
+          questions.some((qq: Row) => Boolean(qq.explanation || qq.wiwaranaImageUrl))
+      ),
+      questions,
+    };
+  });
+}
+
 export async function getQuizzes(strapi: Core.Strapi) {
   return cacheWrap(CACHE_KEYS.QUIZZES, 60, async () => {
     const [quizzes, pub] = await Promise.all([
@@ -319,30 +407,20 @@ export async function getQuizzes(strapi: Core.Strapi) {
       }) as Promise<Row[]>,
       publishedDocIds(strapi, QUIZ),
     ]);
-    return quizzes.map((q) => ({
-      ...mapQuiz(q, pub.has(q.documentId)),
-      questions: [...(q.questions || [])]
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-        .map((qq: Row) => ({
-          id: qq.id,
-          quizId: q.id,
-          type: qq.type,
-          textMarkdown: qq.text,
-          imageUrl: publicUrl(qq.image?.url) || qq.imageUrl || null,
-          explanation: qq.explanation || '',
-          wiwaranaImageUrl: publicUrl(qq.wiwaranaImage?.url) || qq.wiwaranaImageUrl || null,
-          unitName: qq.unitName,
-          points: qq.points,
-          orderIndex: qq.order ?? 0,
-          options: (qq.options || []).map((o: Row) => ({
-            id: o.id,
-            questionId: qq.id,
-            text: o.text,
-            imageUrl: o.imageUrl,
-            isCorrect: !!o.isCorrect,
-          })),
-        })),
-    }));
+    return quizzes.map((q) => {
+      const questions = mapQuizQuestions(q);
+      const mapped = mapQuiz(q, pub.has(q.documentId));
+      return {
+        ...mapped,
+        questionCount: questions.length,
+        hasWiwarana: Boolean(
+          mapped.wiwarana ||
+            mapped.wiwaranaUrl ||
+            questions.some((qq: Row) => Boolean(qq.explanation || qq.wiwaranaImageUrl))
+        ),
+        questions,
+      };
+    });
   });
 }
 

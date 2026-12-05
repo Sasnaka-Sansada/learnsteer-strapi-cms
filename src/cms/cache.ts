@@ -172,6 +172,8 @@ export const CACHE_KEYS = {
   HIERARCHY: 'cms:hierarchy',
   CONTENT_ITEMS: 'cms:content-items',
   QUIZZES: 'cms:quizzes',
+  QUIZZES_SUMMARY: 'cms:quizzes-summary',
+  QUIZ_PREFIX: 'cms:quiz:',
   USERS: 'cms:users',
   EMAILS: 'cms:emails',
   USER_PREFIX: 'cms:user:',
@@ -179,7 +181,15 @@ export const CACHE_KEYS = {
 } as const;
 
 export async function invalidateCurriculumCache(): Promise<void> {
-  await cacheDel(CACHE_KEYS.HIERARCHY, CACHE_KEYS.CONTENT_ITEMS, CACHE_KEYS.QUIZZES);
+  await Promise.all([
+    cacheDel(
+      CACHE_KEYS.HIERARCHY,
+      CACHE_KEYS.CONTENT_ITEMS,
+      CACHE_KEYS.QUIZZES,
+      CACHE_KEYS.QUIZZES_SUMMARY
+    ),
+    cacheInvalidatePrefix(CACHE_KEYS.QUIZ_PREFIX),
+  ]);
 }
 
 export async function invalidateUsersCache(userId?: number): Promise<void> {

@@ -30,6 +30,9 @@ import {
   approveLessonAction,
 } from "@/actions/curriculum";
 
+const STORE_TTL_MS = 60_000;
+let hierarchyInFlight: Promise<void> | null = null;
+
 export type ModalType = "course" | "module" | "unit" | "lesson" | "exam" | null;
 
 export interface ModalContext {
@@ -67,7 +70,8 @@ interface CurriculumState {
 
   // Server-Side Hydration
   setGrades: (grades: GradeLevel[]) => void;
-  loadHierarchyFromDb: () => Promise<void>;
+  loadHierarchyFromDb: (force?: boolean) => Promise<void>;
+  lastFetchedAt: number;
 
   // CRUD & Workflow Actions
   addCourse: (input: CourseFormInput) => CourseSubject;
@@ -144,12 +148,18 @@ export const useCurriculumStore = create<CurriculumState>()(
 
       setGrades: (grades) => set({ grades }),
 
-      loadHierarchyFromDb: async () => {
-        set({ isLoading: true, loadError: null });
+      lastFetchedAt: 0,
+
+      loadHierarchyFromDb: async (force = false) => {
+        // Serve from memory if fresh (avoids refetching on every tab switch)
+        if (!force && get().grades.length > 0 && Date.now() - get().lastFetchedAt < STORE_TTL_MS) return;
+        if (hierarchyInFlight) return hierarchyInFlight;
+        hierarchyInFlight = (async () => {
+        set({ isLoading: get().grades.length === 0, loadError: null });
         try {
           const res = await getCurriculumHierarchyAction();
           if (res.success && res.data) {
-            set({ grades: res.data });
+            set({ grades: res.data, lastFetchedAt: Date.now() });
           } else {
             set({ loadError: res.error || "Failed to load curriculum." });
           }
@@ -158,7 +168,10 @@ export const useCurriculumStore = create<CurriculumState>()(
           set({ loadError: e instanceof Error ? e.message : "Failed to load curriculum." });
         } finally {
           set({ isLoading: false });
+          hierarchyInFlight = null;
         }
+        })();
+        return hierarchyInFlight;
       },
 
   openDetail: (item) => {

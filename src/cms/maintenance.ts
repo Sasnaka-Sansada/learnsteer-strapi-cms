@@ -13,7 +13,7 @@ export interface MaintenanceState {
 }
 
 export const DEFAULT_DEPLOY_MAINTENANCE_MESSAGE =
-  "We're rolling out a quick update to LearnSteer CMS with the latest improvements. Things will be back to normal in a moment — thank you for your patience!";
+  "We're rolling out a quick update to LearnSteer CMS with the latest improvements. Things will be back to normal in a moment - thank you for your patience!";
 
 export const DEFAULT_MANUAL_MAINTENANCE_MESSAGE =
   'Scheduled maintenance is in progress. Please save your work and avoid major edits until maintenance completes.';

@@ -32,16 +32,32 @@ export async function setSessionCookie(token: string) {
 
 export async function clearSessionCookie() {
   const cookieStore = await cookies();
+  const t = cookieStore.get(AUTH_COOKIE_NAME)?.value;
+  if (t) sessionCache.delete(t);
   cookieStore.delete(AUTH_COOKIE_NAME);
 }
 
 /**
- * Asks Strapi who the token belongs to. Strapi loads the user fresh each time,
- * so role changes and deactivations take effect immediately.
+ * Asks Strapi who the token belongs to. Cached per token for a few seconds so
+ * the layout + server actions in one navigation don't each hit /auth/me.
  */
+const SESSION_TTL_MS = 5_000;
+const sessionCache = new Map<string, { at: number; session: AuthSession }>();
+
 export async function getSession(): Promise<AuthSession | null> {
+  const token = (await cookies()).get(AUTH_COOKIE_NAME)?.value;
+  if (!token) return null;
+  const hit = sessionCache.get(token);
+  if (hit && Date.now() - hit.at < SESSION_TTL_MS) return hit.session;
+
   const r = await cmsFetch<AuthSession>("/auth/me");
-  return r.success && r.data ? r.data : null;
+  if (!r.success || !r.data) {
+    sessionCache.delete(token);
+    return null;
+  }
+  if (sessionCache.size > 500) sessionCache.clear();
+  sessionCache.set(token, { at: Date.now(), session: r.data });
+  return r.data;
 }
 
 export class AuthError extends Error {}

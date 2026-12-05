@@ -18,6 +18,7 @@ type ContentRow = {
   id: number;
   resourceType?: "lesson" | "quiz";
   quizId?: number;
+  legacyId?: number | null;
   title: string;
   lessonType?: string | null;
   instructor?: string | null;
@@ -60,6 +61,7 @@ export async function getContentItemsAction(): Promise<{
       id: Number(les.id),
       resourceType: les.resourceType || "lesson",
       quizId: les.quizId,
+      legacyId: les.legacyId ?? null,
       title: les.title,
       category: (les.stream as ContentCategory) || "Bio Science",
       type: les.lessonType || "Video Lecture",

@@ -5,6 +5,7 @@ import { cmsFetch } from "@/lib/strapi";
 
 export interface QuizOptionItem {
   id?: number;
+  questionId?: number;
   text: string;
   imageUrl?: string | null;
   isCorrect: boolean;
@@ -12,6 +13,7 @@ export interface QuizOptionItem {
 
 export interface QuizQuestionItem {
   id?: number;
+  quizId?: number;
   type: "mcq" | "essay" | "short_answer";
   textMarkdown: string;
   imageUrl?: string | null;
@@ -26,6 +28,7 @@ export interface QuizQuestionItem {
 export interface QuizItem {
   id: number;
   documentId?: string;
+  legacyId?: number | null;
   title: string;
   description?: string;
   authorName?: string | null;
@@ -40,6 +43,8 @@ export interface QuizItem {
   isVisible: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
+  questionCount?: number;
+  hasWiwarana?: boolean;
   questions: QuizQuestionItem[];
 }
 
@@ -58,6 +63,24 @@ export async function getQuizzesAction(): Promise<{
 }> {
   const r = await cmsFetch<QuizItem[]>("/quizzes");
   return r.success ? { success: true, data: r.data || [] } : { success: false, error: r.error };
+}
+
+export async function getQuizzesSummaryAction(): Promise<{
+  success: boolean;
+  data?: QuizItem[];
+  error?: string;
+}> {
+  const r = await cmsFetch<QuizItem[]>("/quizzes?summary=true");
+  return r.success ? { success: true, data: r.data || [] } : { success: false, error: r.error };
+}
+
+export async function getQuizByIdAction(id: number | string): Promise<{
+  success: boolean;
+  data?: QuizItem;
+  error?: string;
+}> {
+  const r = await cmsFetch<QuizItem>(`/quizzes/${encodeURIComponent(String(id))}`);
+  return r.success && r.data ? { success: true, data: r.data } : { success: false, error: r.error };
 }
 
 export async function createQuizAction(input: {

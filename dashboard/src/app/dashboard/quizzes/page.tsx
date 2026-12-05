@@ -42,7 +42,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  getQuizzesAction,
+  getQuizzesSummaryAction,
+  getQuizByIdAction,
   createQuizAction,
   updateQuizAction,
   deleteQuizAction,
@@ -53,6 +54,7 @@ import { useAuthStore } from "@/features/authentication/store";
 import { UploadButton } from "@/lib/uploads";
 
 interface OptionDraft {
+  id?: number;
   uid: string;
   text: string;
   imageUrl?: string | null;
@@ -60,6 +62,7 @@ interface OptionDraft {
 }
 
 interface QuestionDraft {
+  id?: number;
   uid: string;
   type: "mcq" | "essay" | "short_answer";
   text: string;
@@ -104,6 +107,9 @@ export default function QuizzesPage() {
   const [quizzes, setQuizzes] = React.useState<QuizItem[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [selectedId, setSelectedId] = React.useState<number | null>(null);
+  const [activeQuizDetail, setActiveQuizDetail] = React.useState<QuizItem | null>(null);
+  const [loadingDetail, setLoadingDetail] = React.useState(false);
+  const detailCacheRef = React.useRef<Map<number, QuizItem>>(new Map());
 
   // Active editor state
   const [title, setTitle] = React.useState("");
@@ -160,9 +166,12 @@ export default function QuizzesPage() {
     [allUnits]
   );
 
-  const loadQuizzes = React.useCallback(async (selectId?: number) => {
+  const loadQuizzes = React.useCallback(async (selectId?: number, clearCacheId?: number) => {
     setLoading(true);
-    const res = await getQuizzesAction();
+    if (clearCacheId !== undefined) {
+      detailCacheRef.current.delete(clearCacheId);
+    }
+    const res = await getQuizzesSummaryAction();
     if (res.success && res.data) {
       setQuizzes(res.data);
       if (selectId !== undefined) {
@@ -173,6 +182,7 @@ export default function QuizzesPage() {
         );
       } else {
         setSelectedId(null);
+        setActiveQuizDetail(null);
       }
     } else {
       toast.error(res.error || "Failed to load quizzes");
@@ -185,23 +195,55 @@ export default function QuizzesPage() {
     loadQuizzes();
   }, [grades.length, loadHierarchyFromDb, loadQuizzes]);
 
-  const activeQuiz = React.useMemo(
+  const activeQuizSummary = React.useMemo(
     () => quizzes.find((q) => q.id === selectedId) || null,
     [quizzes, selectedId]
   );
 
-  // Populate editor when selected quiz changes
+  // Lazy-load full quiz (with questions & options) only when clicked
   React.useEffect(() => {
-    if (!activeQuiz) return;
-    setTitle(activeQuiz.title || "");
-    setDescription(activeQuiz.description || "");
-    setWiwarana(activeQuiz.wiwarana || "");
-    setWiwaranaUrl(activeQuiz.wiwaranaUrl || null);
-    setDurationMin(activeQuiz.durationMin || 30);
-    setIsMock(!!activeQuiz.isMock);
-    setUnitId(activeQuiz.unitId ? String(activeQuiz.unitId) : "");
+    if (!selectedId) {
+      setActiveQuizDetail(null);
+      return;
+    }
+    const cached = detailCacheRef.current.get(selectedId);
+    if (cached) {
+      setActiveQuizDetail(cached);
+      setLoadingDetail(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingDetail(true);
+    getQuizByIdAction(selectedId).then((res) => {
+      if (cancelled) return;
+      if (res.success && res.data) {
+        detailCacheRef.current.set(selectedId, res.data);
+        setActiveQuizDetail(res.data);
+      } else {
+        toast.error(res.error || "Failed to load quiz details");
+      }
+      setLoadingDetail(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, quizzes]);
+
+  const activeQuiz = activeQuizDetail?.id === selectedId ? activeQuizDetail : activeQuizSummary;
+
+  // Populate editor when full quiz detail loads
+  React.useEffect(() => {
+    if (!activeQuizDetail || activeQuizDetail.id !== selectedId) return;
+    setTitle(activeQuizDetail.title || "");
+    setDescription(activeQuizDetail.description || "");
+    setWiwarana(activeQuizDetail.wiwarana || "");
+    setWiwaranaUrl(activeQuizDetail.wiwaranaUrl || null);
+    setDurationMin(activeQuizDetail.durationMin || 30);
+    setIsMock(!!activeQuizDetail.isMock);
+    setUnitId(activeQuizDetail.unitId ? String(activeQuizDetail.unitId) : "");
     setQuestions(
-      (activeQuiz.questions || []).map((q) => ({
+      (activeQuizDetail.questions || []).map((q) => ({
+        id: q.id,
         uid: makeUid(`q-${q.id ?? "x"}`),
         type: q.type || "mcq",
         text: q.textMarkdown || "",
@@ -210,6 +252,7 @@ export default function QuizzesPage() {
         wiwaranaImageUrl: q.wiwaranaImageUrl || null,
         points: q.points ?? 1,
         options: (q.options || []).map((o) => ({
+          id: o.id,
           uid: makeUid(`opt-${o.id ?? "x"}`),
           text: o.text || "",
           imageUrl: o.imageUrl || null,
@@ -217,7 +260,7 @@ export default function QuizzesPage() {
         })),
       }))
     );
-  }, [activeQuiz]);
+  }, [activeQuizDetail, selectedId]);
 
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -320,7 +363,7 @@ export default function QuizzesPage() {
             ? "Quiz unpublished"
             : "Quiz saved successfully!"
       );
-      await loadQuizzes(activeQuiz.id);
+      await loadQuizzes(activeQuiz.id, activeQuiz.id);
     } else {
       toast.error(res.error || "Failed to save quiz");
     }
@@ -331,7 +374,7 @@ export default function QuizzesPage() {
     const res = await deleteQuizAction(id);
     if (res.success) {
       toast.success("Quiz deleted");
-      await loadQuizzes();
+      await loadQuizzes(undefined, id);
     } else {
       toast.error(res.error || "Failed to delete quiz");
     }
@@ -476,7 +519,7 @@ export default function QuizzesPage() {
               Total Questions
             </p>
             <p className="text-2xl font-bold mt-0.5">
-              {quizzes.reduce((sum, q) => sum + (q.questions?.length || 0), 0)}
+              {quizzes.reduce((sum, q) => sum + (q.questionCount ?? q.questions?.length ?? 0), 0)}
             </p>
           </div>
           <div className="size-9 rounded-lg bg-violet-500/10 text-violet-600 flex items-center justify-center">
@@ -521,11 +564,21 @@ export default function QuizzesPage() {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="font-semibold text-sm line-clamp-1">
-                        {q.title}
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Badge
+                          variant="outline"
+                          title={`Quiz DB ID: ${q.id}${q.legacyId ? ` • Synced Student DB ID: ${q.legacyId}` : ""}`}
+                          className="text-[10px] font-mono px-1.5 py-0 shrink-0 text-muted-foreground"
+                        >
+                          #{q.id}
+                        </Badge>
+                        <span className="font-semibold text-sm line-clamp-1">
+                          {q.title}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        {(q.wiwarana ||
+                        {(q.hasWiwarana ||
+                          q.wiwarana ||
                           q.wiwaranaUrl ||
                           q.questions?.some((qq) => qq.explanation || qq.wiwaranaImageUrl)) && (
                           <Badge
@@ -549,7 +602,7 @@ export default function QuizzesPage() {
                         {unitLabel(q.unitId)}
                       </span>
                       <span>•</span>
-                      <span>{q.questions?.length || 0} Qs</span>
+                      <span>{q.questionCount ?? q.questions?.length ?? 0} Qs</span>
                       <span>•</span>
                       <span className="inline-flex items-center gap-1">
                         <ClockIcon className="size-3" />
@@ -586,6 +639,11 @@ export default function QuizzesPage() {
                 You can add multiple-choice, short answer, and essay questions here.
               </p>
             </div>
+          ) : loadingDetail ? (
+            <div className="rounded-xl border bg-card p-12 flex items-center justify-center text-muted-foreground text-xs gap-2">
+              <Loader2Icon className="size-4 animate-spin" />
+              Loading quiz #{activeQuiz.id} questions &amp; options...
+            </div>
           ) : (
             <>
               {/* Quiz Settings Card */}
@@ -595,6 +653,22 @@ export default function QuizzesPage() {
                     <Badge variant={activeQuiz.isVisible ? "default" : "secondary"}>
                       {activeQuiz.isVisible ? "Published" : "Draft"}
                     </Badge>
+                    <Badge
+                      variant="outline"
+                      title={`Quiz DB ID: ${activeQuiz.id}`}
+                      className="text-[11px] font-mono bg-muted/50"
+                    >
+                      Quiz ID: #{activeQuiz.id}
+                    </Badge>
+                    {activeQuiz.legacyId && activeQuiz.legacyId !== activeQuiz.id && (
+                      <Badge
+                        variant="outline"
+                        title="Synced Student DB Quiz ID"
+                        className="text-[11px] font-mono text-muted-foreground"
+                      >
+                        Sync #{activeQuiz.legacyId}
+                      </Badge>
+                    )}
                     <span className="text-xs text-muted-foreground">
                       {questions.length} question{questions.length === 1 ? "" : "s"}
                     </span>
@@ -851,6 +925,13 @@ export default function QuizzesPage() {
                           <Badge variant="secondary" className="text-[10px]">
                             Q{idx + 1}
                           </Badge>
+                          <Badge
+                            variant="outline"
+                            title={q.id ? `Question DB ID: ${q.id} (order_index: ${idx})` : "Will be assigned on save"}
+                            className="text-[10px] font-mono text-muted-foreground bg-background"
+                          >
+                            {q.id ? `QID #${q.id}` : "QID: Unsaved"}
+                          </Badge>
                           <Select
                             value={q.type}
                             onValueChange={(val) => {
@@ -1033,6 +1114,13 @@ export default function QuizzesPage() {
                                   <span className="text-xs font-semibold text-muted-foreground w-5 shrink-0">
                                     {String.fromCharCode(65 + oIdx)}.
                                   </span>
+                                  <Badge
+                                    variant="outline"
+                                    title={opt.id ? `Option DB ID: ${opt.id}` : "Will be assigned on save"}
+                                    className="text-[10px] font-mono px-1.5 py-0 h-5 shrink-0 text-muted-foreground bg-muted/40"
+                                  >
+                                    {opt.id ? `#${opt.id}` : "New"}
+                                  </Badge>
                                   <Input
                                     value={opt.text}
                                     onChange={(e) =>

@@ -26,7 +26,10 @@ export function getProdStrapiUrl(): string {
 }
 
 export function getStagingStrapiUrl(): string {
-  return cleanUrl(process.env.STRAPI_STAGING_URL || (!isAzureCloud() ? process.env.STRAPI_URL || "http://localhost:1337" : ""));
+  // In Azure Cloud, app-strapi-cms-staging has been retired to save cost;
+  // NeonDB switching is handled directly via CMS_DB_TARGET on app-strapi-cms.
+  if (isAzureCloud()) return "";
+  return cleanUrl(process.env.STRAPI_STAGING_URL || process.env.STRAPI_URL || "http://localhost:1337");
 }
 
 /**

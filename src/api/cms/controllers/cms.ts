@@ -657,7 +657,11 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     await run(ctx, () => curriculum.getContentItems(strapi));
   },
   async quizzes(ctx: Ctx) {
-    await run(ctx, () => curriculum.getQuizzes(strapi));
+    const summary = String(ctx.query?.summary || '').toLowerCase() === 'true';
+    await run(ctx, () => (summary ? curriculum.getQuizzesSummary(strapi) : curriculum.getQuizzes(strapi)));
+  },
+  async quizById(ctx: Ctx) {
+    await run(ctx, () => curriculum.getQuizById(strapi, ctx.params.id));
   },
   async createSubject(ctx: Ctx) {
     await run(ctx, () => curriculum.createSubject(strapi, session(ctx), ctx.request.body || {}));

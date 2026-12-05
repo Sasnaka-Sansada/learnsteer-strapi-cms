@@ -30,7 +30,18 @@ export interface MaintenanceBannerData {
 }
 
 const DEFAULT_DEPLOY_MESSAGE =
-  "A new Learn-Steer CMS update was just deployed to Azure. Brief maintenance and verification is in progress.";
+  "We're rolling out a quick update to LearnSteer CMS with the latest improvements. Things will be back to normal in a moment — thank you for your patience!";
+
+// Short in-memory cache: the layout reads this on every navigation.
+const MAINTENANCE_TTL_MS = 10_000;
+let maintenanceCache: { at: number; res: Awaited<ReturnType<typeof cmsFetch<StoredMaintenanceState>>> } | null = null;
+
+async function fetchStoredMaintenance() {
+  if (maintenanceCache && Date.now() - maintenanceCache.at < MAINTENANCE_TTL_MS) return maintenanceCache.res;
+  const res = await cmsFetch<StoredMaintenanceState>("/system/maintenance", { auth: false });
+  if (res.success) maintenanceCache = { at: Date.now(), res };
+  return res;
+}
 
 /**
  * Returns the active maintenance banner state. Automatically flags maintenance ON
@@ -45,7 +56,7 @@ export async function getMaintenanceBannerAction(): Promise<MaintenanceBannerDat
     ? process.env.CONTAINER_APP_REVISION?.trim() || process.env.WEBSITE_INSTANCE_ID?.trim() || null
     : null;
 
-  const res = await cmsFetch<StoredMaintenanceState>("/system/maintenance", { auth: false });
+  const res = await fetchStoredMaintenance();
   if (!res.success || !res.data) {
     if (azure && res.status === 503) {
       return {
@@ -172,6 +183,7 @@ export async function setMaintenanceBannerAction(
   if (!res.success) {
     return { success: false, error: res.error || "Failed to update maintenance banner." };
   }
+  maintenanceCache = null;
 
   try {
     revalidatePath("/dashboard", "layout");

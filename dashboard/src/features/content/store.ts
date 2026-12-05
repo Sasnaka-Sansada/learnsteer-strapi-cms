@@ -9,13 +9,17 @@ import {
   publishContentAction,
 } from "@/actions/content";
 
+const STORE_TTL_MS = 60_000;
+let contentInFlight: Promise<void> | null = null;
+
 interface ContentState {
   contents: EducationalContent[];
   searchQuery: string;
   selectedCategory: string;
   selectedStatus: string;
   isLoading: boolean;
-  loadContentFromDb: () => Promise<void>;
+  loadContentFromDb: (force?: boolean) => Promise<void>;
+  lastFetchedAt: number;
   addContent: (input: CreateContentInput, author: User) => EducationalContent;
   updateContent: (id: number, updates: Partial<EducationalContent>) => void;
   deleteContent: (id: number) => void;
@@ -36,18 +40,26 @@ export const useContentStore = create<ContentState>()(
       selectedStatus: "All",
       isLoading: false,
 
-      loadContentFromDb: async () => {
-        set({ isLoading: true });
-        try {
-          const res = await getContentItemsAction();
-          if (res.success && res.data) {
-            set({ contents: res.data });
+      lastFetchedAt: 0,
+
+      loadContentFromDb: async (force = false) => {
+        if (!force && get().contents.length > 0 && Date.now() - get().lastFetchedAt < STORE_TTL_MS) return;
+        if (contentInFlight) return contentInFlight;
+        contentInFlight = (async () => {
+          set({ isLoading: get().contents.length === 0 });
+          try {
+            const res = await getContentItemsAction();
+            if (res.success && res.data) {
+              set({ contents: res.data, lastFetchedAt: Date.now() });
+            }
+          } catch (e) {
+            console.error("Error loading content from DB:", e);
+          } finally {
+            set({ isLoading: false });
+            contentInFlight = null;
           }
-        } catch (e) {
-          console.error("Error loading content from DB:", e);
-        } finally {
-          set({ isLoading: false });
-        }
+        })();
+        return contentInFlight;
       },
 
       addContent: (input: CreateContentInput, author: User) => {
