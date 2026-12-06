@@ -112,6 +112,11 @@ export default function LessonEditorPage() {
   const [reviewer, setReviewer] = React.useState(
     approvers[0]?.name || ""
   );
+  const [authorName, setAuthorName] = React.useState("");
+  const canChangeCreator =
+    currentUser?.role === "Administrator" ||
+    currentUser?.role === "Developer" ||
+    currentUser?.role === "Super Administrator";
   const [tagsString, setTagsString] = React.useState("");
   const [status, setStatus] = React.useState<ContentStatus>("Draft");
   const [subTopics, setSubTopics] = React.useState<SubTopicDraft[]>([]);
@@ -159,6 +164,7 @@ export default function LessonEditorPage() {
         setTargetMinutes(lesson.targetMinutes || lesson.durationMin || 45);
         setTargetDifficulty(lesson.targetDifficulty || "Intermediate");
         setReviewer(lesson.reviewer || "");
+        setAuthorName(lesson.author || lesson.instructor || "");
         setTagsString((lesson.tags || []).join(", "));
         setStatus(lesson.status || "Draft");
         const rawNotes = lesson.notes || [];
@@ -364,6 +370,7 @@ export default function LessonEditorPage() {
           durationMin: targetMinutes,
           targetDifficulty,
           reviewer,
+          ...(canChangeCreator && authorName.trim() ? { author: authorName.trim() } : {}),
           tags,
           status: (saveStatus === "Pending Review" ? "Pending Review" : status) as ContentStatus,
         });
@@ -857,6 +864,23 @@ export default function LessonEditorPage() {
               </div>
 
               {/* Tags */}
+              {canChangeCreator && !isNew && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">
+                    Creator Name{" "}
+                    <span className="text-[10px] font-normal text-muted-foreground">
+                      (Admin / Dev / Super Admin)
+                    </span>
+                  </Label>
+                  <Input
+                    value={authorName}
+                    onChange={(e) => setAuthorName(e.target.value)}
+                    placeholder="Enter lesson creator's name..."
+                    className="text-xs"
+                  />
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Tags (comma-separated)</Label>
                 <Input

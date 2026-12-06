@@ -241,6 +241,8 @@ export async function updateLessonAction(
   updates: {
     title?: string;
     instructor?: string;
+    author?: string;
+    authorName?: string;
     authorEmail?: string;
     videoUrl?: string;
     durationMin?: number;

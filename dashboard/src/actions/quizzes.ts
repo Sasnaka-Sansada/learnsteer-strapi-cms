@@ -110,6 +110,7 @@ export async function updateQuizAction(
   input: {
     title?: string;
     description?: string;
+    authorName?: string;
     wiwarana?: string;
     wiwaranaUrl?: string | null;
     durationMin?: number;

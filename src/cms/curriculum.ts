@@ -709,6 +709,9 @@ export async function createLesson(strapi: Core.Strapi, s: CmsSession, input: Ro
   return { ...created, lessonNumber, status: lessonStatus(target.reviewStatus, !!target.publish) };
 }
 
+const canChangeCreator = (s: CmsSession) =>
+  s.role === 'Super Administrator' || s.role === 'Administrator' || s.role === 'Developer';
+
 export async function updateLesson(strapi: Core.Strapi, s: CmsSession, id: number | string, updates: Row) {
   if (!canDirectlyEdit(s) && !canApproveContent(s)) forbid();
   const approver = canApproveContent(s);
@@ -728,6 +731,16 @@ export async function updateLesson(strapi: Core.Strapi, s: CmsSession, id: numbe
   }
 
   const data = lessonData(u);
+  if (canChangeCreator(s)) {
+    const rawAuthor = u.authorName !== undefined ? u.authorName : u.author;
+    if (rawAuthor !== undefined) {
+      const cleaned = String(rawAuthor || '').trim().slice(0, 255);
+      if (cleaned) data.authorName = cleaned;
+    }
+    if (u.authorEmail !== undefined) {
+      data.authorEmail = String(u.authorEmail || '').trim().slice(0, 255);
+    }
+  }
   let target = targetFor(u.status);
   if (u.isVisible === true && approver && target.publish === undefined) target = { reviewStatus: 'approved', publish: true };
   if (u.isVisible === false && approver && target.publish === undefined) target = { ...target, publish: false };
@@ -860,6 +873,15 @@ export async function updateQuiz(strapi: Core.Strapi, s: CmsSession, id: number 
     if (input.wiwaranaUrl !== undefined) data.wiwaranaUrl = input.wiwaranaUrl ? String(input.wiwaranaUrl).slice(0, 500) : null;
     if (input.durationMin !== undefined) data.durationMin = Math.max(0, Number(input.durationMin) || 0);
     if (input.isMock !== undefined) data.isMock = !!input.isMock;
+    if (canChangeCreator(s)) {
+      if (input.authorName !== undefined) {
+        const cleaned = String(input.authorName || '').trim().slice(0, 255);
+        if (cleaned) data.authorName = cleaned;
+      }
+      if (input.authorEmail !== undefined) {
+        data.authorEmail = String(input.authorEmail || '').trim().slice(0, 255);
+      }
+    }
     if (input.unitId !== undefined) {
       const unit = input.unitId
         ? ((await strapi.db.query(UNIT).findOne({ where: { id: Number(input.unitId) }, populate: { subject: true } })) as Row | null)

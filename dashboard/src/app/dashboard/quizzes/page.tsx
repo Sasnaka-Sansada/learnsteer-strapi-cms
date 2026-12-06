@@ -104,6 +104,11 @@ export default function QuizzesPage() {
     currentUser?.role === "Developer" ||
     currentUser?.role === "Super Administrator";
 
+  const canChangeCreator =
+    currentUser?.role === "Administrator" ||
+    currentUser?.role === "Developer" ||
+    currentUser?.role === "Super Administrator";
+
   const [quizzes, setQuizzes] = React.useState<QuizItem[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [selectedId, setSelectedId] = React.useState<number | null>(null);
@@ -114,6 +119,7 @@ export default function QuizzesPage() {
   // Active editor state
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [authorName, setAuthorName] = React.useState("");
   const [wiwarana, setWiwarana] = React.useState("");
   const [wiwaranaUrl, setWiwaranaUrl] = React.useState<string | null>(null);
   const [durationMin, setDurationMin] = React.useState(30);
@@ -242,6 +248,7 @@ export default function QuizzesPage() {
     if (!activeQuizDetail || activeQuizDetail.id !== selectedId) return;
     setTitle(activeQuizDetail.title || "");
     setDescription(activeQuizDetail.description || "");
+    setAuthorName(activeQuizDetail.authorName || "");
     setWiwarana(activeQuizDetail.wiwarana || "");
     setWiwaranaUrl(activeQuizDetail.wiwaranaUrl || null);
     setDurationMin(activeQuizDetail.durationMin || 30);
@@ -334,6 +341,7 @@ export default function QuizzesPage() {
     const res = await updateQuizAction(activeQuiz.id, {
       title: title.trim(),
       description: description.trim(),
+      ...(canChangeCreator && authorName.trim() ? { authorName: authorName.trim() } : {}),
       wiwarana: wiwarana.trim(),
       wiwaranaUrl: wiwaranaUrl || null,
       durationMin: Number(durationMin) || 0,
@@ -758,6 +766,20 @@ export default function QuizzesPage() {
                       placeholder="e.g. Kinematics Unit Mastery Quiz"
                     />
                   </div>
+
+                  {canChangeCreator && (
+                    <div className="space-y-1.5 md:col-span-2">
+                      <Label className="text-xs font-semibold">
+                        Creator Name <span className="text-[10px] font-normal text-muted-foreground">(Admin / Developer / Super Admin only)</span>
+                      </Label>
+                      <Input
+                        value={authorName}
+                        onChange={(e) => setAuthorName(e.target.value)}
+                        placeholder="Enter quiz creator's name..."
+                        className="text-xs"
+                      />
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold">Subject / Unit</Label>
