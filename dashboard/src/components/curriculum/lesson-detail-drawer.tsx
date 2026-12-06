@@ -326,6 +326,20 @@ export function LessonDetailDrawer() {
 
               {/* Quick Action Buttons */}
               <div className="flex flex-wrap items-center gap-2 pt-1 ">
+                {exam && currentUser && (
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => {
+                      closeDetail();
+                      router.push(`/dashboard/quizzes?quizId=${exam.id}`);
+                    }}
+                    className="gap-1.5 text-xs h-8 font-semibold"
+                  >
+                    <PencilIcon className="size-3.5" />
+                    Open &amp; Edit Quiz
+                  </Button>
+                )}
                 {/* {isLesson &&
                   (currentUser?.role === "Content Approver" || currentUser?.role === "Super Admin") &&
                   activeDetailItem.status === "Pending Review" && (

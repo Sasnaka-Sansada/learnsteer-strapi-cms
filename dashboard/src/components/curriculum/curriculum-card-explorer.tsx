@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   useCurriculumStore,
@@ -55,6 +56,7 @@ import { useAuthStore } from "@/features/authentication/store";
 import { useOptimisticCurriculum } from "@/hooks/use-optimistic-curriculum";
 
 export function CurriculumCardExplorer() {
+  const router = useRouter();
   const {
     openDetail,
     searchQuery,
@@ -981,25 +983,22 @@ export function CurriculumCardExplorer() {
                             <ClockIcon className="size-3" />
                             {exam.durationMinutes}m
                           </span>
-                          {canEditOrDelete(exam) && (
-                            <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                            {currentUser && (
                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="size-7 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                title="Edit Exam"
+                                title="Open & Edit Quiz"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setEditingItem({
-                                    type: "exam",
-                                    id: exam.id,
-                                    name: exam.title,
-                                    description: exam.summary || "",
-                                  });
+                                  router.push(`/dashboard/quizzes?quizId=${exam.id}`);
                                 }}
                               >
                                 <PencilIcon className="size-3.5" />
                               </Button>
+                            )}
+                            {canEditOrDelete(exam) && (
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1016,8 +1015,8 @@ export function CurriculumCardExplorer() {
                               >
                                 <Trash2Icon className="size-3.5" />
                               </Button>
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </div>
                       </div>
 

@@ -192,7 +192,13 @@ export default function QuizzesPage() {
 
   React.useEffect(() => {
     if (grades.length === 0) loadHierarchyFromDb();
-    loadQuizzes();
+    let initialQuizId: number | undefined;
+    if (typeof window !== "undefined") {
+      const qParam = new URLSearchParams(window.location.search).get("quizId");
+      const parsed = qParam ? Number(qParam) : NaN;
+      if (Number.isInteger(parsed) && parsed > 0) initialQuizId = parsed;
+    }
+    loadQuizzes(initialQuizId);
   }, [grades.length, loadHierarchyFromDb, loadQuizzes]);
 
   const activeQuizSummary = React.useMemo(
