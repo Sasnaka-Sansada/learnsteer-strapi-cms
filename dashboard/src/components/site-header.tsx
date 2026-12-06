@@ -20,6 +20,7 @@ import { CreatePopoverButton } from "@/components/curriculum/create-popover-butt
 import { InviteUserDialog } from "@/components/users/invite-user-dialog";
 import { DbTargetSwitcher } from "@/components/db-target-switcher";
 import { MaintenanceControl } from "@/components/maintenance-banner";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -85,6 +86,7 @@ export function SiteHeader() {
       </div>
 
       <div className="flex items-center gap-2.5">
+        <ThemeToggle />
         <MaintenanceControl />
         <div data-tour="header-db-switcher">
           <DbTargetSwitcher />
