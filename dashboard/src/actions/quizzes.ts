@@ -41,6 +41,9 @@ export interface QuizItem {
   isMock: boolean;
   durationMin: number;
   isVisible: boolean;
+  unpublishRequested?: boolean;
+  unpublishRequestedBy?: string | null;
+  unpublishReason?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   questionCount?: number;
@@ -142,6 +145,32 @@ export async function updateQuizAction(
     safeRevalidate("/dashboard/content");
   }
   return r.success ? { success: true, data: r.data } : { success: false, error: r.error };
+}
+
+export async function requestUnpublishQuizAction(id: number | string, reason?: string) {
+  const r = await cmsFetch(`/quizzes/${encodeURIComponent(String(id))}/request-unpublish`, {
+    method: "POST",
+    body: { reason: reason || "" },
+  });
+  if (r.success) {
+    safeRevalidate("/dashboard/quizzes");
+    safeRevalidate("/dashboard/content");
+    safeRevalidate("/dashboard");
+  }
+  return r.success ? { success: true } : { success: false, error: r.error };
+}
+
+export async function resolveUnpublishQuizAction(id: number | string, approve: boolean) {
+  const r = await cmsFetch(`/quizzes/${encodeURIComponent(String(id))}/approve-unpublish`, {
+    method: "POST",
+    body: { approve },
+  });
+  if (r.success) {
+    safeRevalidate("/dashboard/quizzes");
+    safeRevalidate("/dashboard/content");
+    safeRevalidate("/dashboard");
+  }
+  return r.success ? { success: true } : { success: false, error: r.error };
 }
 
 export async function deleteQuizAction(id: number | string) {

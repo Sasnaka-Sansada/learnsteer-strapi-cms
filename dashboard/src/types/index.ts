@@ -74,6 +74,9 @@ export interface EducationalContent {
   category: ContentCategory | string;
   type: ContentType | string;
   status: ContentStatus;
+  unpublishRequested?: boolean;
+  unpublishRequestedBy?: string | null;
+  unpublishReason?: string | null;
   author: string;
   authorEmail: string;
   reviewer: string;

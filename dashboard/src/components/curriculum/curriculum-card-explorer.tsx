@@ -932,22 +932,6 @@ export function CurriculumCardExplorer() {
                             >
                               <PencilIcon className="size-3.5" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                              title="Delete Lesson"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDeletingItem({
-                                  type: "lesson",
-                                  id: lesson.id,
-                                  name: lesson.title,
-                                });
-                              }}
-                            >
-                              <Trash2Icon className="size-3.5" />
-                            </Button>
                           </div>
                         )}
                       </div>
@@ -996,24 +980,6 @@ export function CurriculumCardExplorer() {
                                 }}
                               >
                                 <PencilIcon className="size-3.5" />
-                              </Button>
-                            )}
-                            {canEditOrDelete(exam) && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                title="Delete Exam"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDeletingItem({
-                                    type: "exam",
-                                    id: exam.id,
-                                    name: exam.title,
-                                  });
-                                }}
-                              >
-                                <Trash2Icon className="size-3.5" />
                               </Button>
                             )}
                           </div>

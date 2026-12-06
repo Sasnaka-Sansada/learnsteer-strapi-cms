@@ -684,11 +684,23 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async requestRevision(ctx: Ctx) {
     await run(ctx, () => curriculum.requestRevision(strapi, session(ctx), ctx.params.id, ctx.request.body?.notes));
   },
+  async requestUnpublishLesson(ctx: Ctx) {
+    await run(ctx, () => curriculum.requestUnpublish(strapi, session(ctx), 'lesson', ctx.params.id, ctx.request.body?.reason));
+  },
+  async resolveUnpublishLesson(ctx: Ctx) {
+    await run(ctx, () => curriculum.resolveUnpublish(strapi, session(ctx), 'lesson', ctx.params.id, ctx.request.body?.approve !== false));
+  },
   async createQuiz(ctx: Ctx) {
     await run(ctx, () => curriculum.createQuiz(strapi, session(ctx), ctx.request.body || {}));
   },
   async updateQuiz(ctx: Ctx) {
     await run(ctx, () => curriculum.updateQuiz(strapi, session(ctx), ctx.params.id, ctx.request.body || {}));
+  },
+  async requestUnpublishQuiz(ctx: Ctx) {
+    await run(ctx, () => curriculum.requestUnpublish(strapi, session(ctx), 'quiz', ctx.params.id, ctx.request.body?.reason));
+  },
+  async resolveUnpublishQuiz(ctx: Ctx) {
+    await run(ctx, () => curriculum.resolveUnpublish(strapi, session(ctx), 'quiz', ctx.params.id, ctx.request.body?.approve !== false));
   },
   async deleteEntity(ctx: Ctx) {
     await run(ctx, () => curriculum.deleteEntity(strapi, session(ctx), ctx.params.type, ctx.params.id));

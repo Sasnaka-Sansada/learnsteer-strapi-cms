@@ -34,6 +34,9 @@ type ContentRow = {
   videoUrl?: string | null;
   tags: string[];
   status: ContentStatus;
+  unpublishRequested?: boolean;
+  unpublishRequestedBy?: string | null;
+  unpublishReason?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   unitName?: string | null;
@@ -66,6 +69,9 @@ export async function getContentItemsAction(): Promise<{
       category: (les.stream as ContentCategory) || "Bio Science",
       type: les.lessonType || "Video Lecture",
       status: les.status,
+      unpublishRequested: Boolean(les.unpublishRequested),
+      unpublishRequestedBy: les.unpublishRequestedBy || null,
+      unpublishReason: les.unpublishReason || null,
       author: les.authorName || les.instructor || "Instructor",
       authorEmail: les.authorEmail || "",
       reviewer: les.reviewer || "Editorial Board",
@@ -110,6 +116,24 @@ export async function requestContentRevisionAction(id: number, notes: string, _r
  */
 export async function publishContentAction(id: number) {
   const r = await cmsFetch(`/lessons/${id}/publish`, { method: "POST" });
+  if (r.success) revalidateAll();
+  return { success: r.success, error: r.error };
+}
+
+export async function requestUnpublishLessonAction(id: number | string, reason?: string) {
+  const r = await cmsFetch(`/lessons/${encodeURIComponent(String(id))}/request-unpublish`, {
+    method: "POST",
+    body: { reason: reason || "" },
+  });
+  if (r.success) revalidateAll();
+  return { success: r.success, error: r.error };
+}
+
+export async function resolveUnpublishLessonAction(id: number | string, approve: boolean) {
+  const r = await cmsFetch(`/lessons/${encodeURIComponent(String(id))}/approve-unpublish`, {
+    method: "POST",
+    body: { approve },
+  });
   if (r.success) revalidateAll();
   return { success: r.success, error: r.error };
 }

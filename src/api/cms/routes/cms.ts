@@ -46,8 +46,12 @@ export default {
     r('POST', '/lessons/:id/approve', 'approveLesson'),
     r('POST', '/lessons/:id/publish', 'publishLesson'),
     r('POST', '/lessons/:id/request-revision', 'requestRevision'),
+    r('POST', '/lessons/:id/request-unpublish', 'requestUnpublishLesson'),
+    r('POST', '/lessons/:id/approve-unpublish', 'resolveUnpublishLesson'),
     r('POST', '/quizzes', 'createQuiz'),
     r('PUT', '/quizzes/:id', 'updateQuiz'),
+    r('POST', '/quizzes/:id/request-unpublish', 'requestUnpublishQuiz'),
+    r('POST', '/quizzes/:id/approve-unpublish', 'resolveUnpublishQuiz'),
     r('DELETE', '/entities/:type/:id', 'deleteEntity'),
 
     r('GET', '/emails', 'emailLogs'),

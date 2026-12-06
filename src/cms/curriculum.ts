@@ -98,6 +98,9 @@ function mapLesson(l: Row, published: boolean) {
     tags: Array.isArray(l.tags) ? l.tags : [],
     reviewStatus: l.reviewStatus,
     status: lessonStatus(l.reviewStatus, published),
+    unpublishRequested: Boolean(l.unpublishRequested),
+    unpublishRequestedBy: l.unpublishRequestedBy || null,
+    unpublishReason: l.unpublishReason || null,
     createdAt: iso(l.createdAt),
     updatedAt: iso(l.updatedAt),
     notes: notes.map((n) => ({
@@ -142,6 +145,9 @@ function mapQuiz(q: Row, published: boolean) {
     wiwarana: q.wiwarana || '',
     wiwaranaUrl: publicUrl(q.wiwaranaPdf?.url) || q.wiwaranaUrl || null,
     isVisible: published,
+    unpublishRequested: Boolean(q.unpublishRequested),
+    unpublishRequestedBy: q.unpublishRequestedBy || null,
+    unpublishReason: q.unpublishReason || null,
     createdAt: iso(q.createdAt),
     updatedAt: iso(q.updatedAt),
   };
@@ -258,6 +264,9 @@ export async function getContentItems(strapi: Core.Strapi) {
         tags: Array.isArray(l.tags) ? l.tags : [],
         status: lessonStatus(l.reviewStatus, published),
         isVisible: published,
+        unpublishRequested: Boolean(l.unpublishRequested),
+        unpublishRequestedBy: l.unpublishRequestedBy || null,
+        unpublishReason: l.unpublishReason || null,
         createdAt: iso(l.createdAt),
         updatedAt: iso(l.updatedAt),
         unitName: l.unit?.name ?? null,
@@ -289,6 +298,9 @@ export async function getContentItems(strapi: Core.Strapi) {
         tags: [],
         status: (published ? 'Published' : 'Draft') as UiStatus,
         isVisible: published,
+        unpublishRequested: Boolean(q.unpublishRequested),
+        unpublishRequestedBy: q.unpublishRequestedBy || null,
+        unpublishReason: q.unpublishReason || null,
         createdAt: iso(q.createdAt),
         updatedAt: iso(q.updatedAt),
         unitName: q.unit?.name ?? null,
@@ -936,7 +948,11 @@ export async function updateQuiz(strapi: Core.Strapi, s: CmsSession, id: number 
     await strapi.documents(QUIZ).publish({ documentId: draft.documentId });
     published = true;
   } else if (input.publish === false && published) {
-    if (!canApproveContent(s)) forbid('Only Content Approvers can unpublish quizzes.');
+    if (!canChangeCreator(s)) forbid('Unpublishing a quiz requires approval from a Super Admin, Administrator, or Developer.');
+    await strapi.documents(QUIZ).update({
+      documentId: draft.documentId,
+      data: { unpublishRequested: false, unpublishRequestedBy: null, unpublishReason: null } as any,
+    });
     await strapi.documents(QUIZ).unpublish({ documentId: draft.documentId });
     published = false;
   } else if (published && data.questions && canApproveContent(s)) {
@@ -947,7 +963,63 @@ export async function updateQuiz(strapi: Core.Strapi, s: CmsSession, id: number 
   return { id: draft.id, isVisible: published };
 }
 
+export async function requestUnpublish(
+  strapi: Core.Strapi,
+  s: CmsSession,
+  kind: 'lesson' | 'quiz',
+  id: number | string,
+  reason?: string
+) {
+  const uid = kind === 'lesson' ? LESSON : QUIZ;
+  const draft = await draftRow(strapi, uid, id);
+  const published = await isPublished(strapi, uid, draft.documentId);
+  if (!published) throw new errors.ValidationError(`This ${kind} is not currently published.`);
+  await strapi.documents(uid).update({
+    documentId: draft.documentId,
+    data: {
+      unpublishRequested: true,
+      unpublishRequestedBy: s.name,
+      unpublishReason: String(reason || '').trim().slice(0, 500) || null,
+    } as any,
+  });
+  await invalidateCurriculumCache();
+  return { id: draft.id, unpublishRequested: true, unpublishRequestedBy: s.name };
+}
+
+export async function resolveUnpublish(
+  strapi: Core.Strapi,
+  s: CmsSession,
+  kind: 'lesson' | 'quiz',
+  id: number | string,
+  approve: boolean
+) {
+  if (!canChangeCreator(s)) {
+    forbid('Only Super Administrators, Administrators, or Developers can approve unpublish requests.');
+  }
+  const uid = kind === 'lesson' ? LESSON : QUIZ;
+  const draft = await draftRow(strapi, uid, id);
+  await strapi.documents(uid).update({
+    documentId: draft.documentId,
+    data: {
+      unpublishRequested: false,
+      unpublishRequestedBy: null,
+      unpublishReason: null,
+      ...(kind === 'lesson' && approve ? { reviewStatus: 'draft' } : {}),
+    } as any,
+  });
+  let published = await isPublished(strapi, uid, draft.documentId);
+  if (approve && published) {
+    await strapi.documents(uid).unpublish({ documentId: draft.documentId });
+    published = false;
+  }
+  await invalidateCurriculumCache();
+  return { id: draft.id, isVisible: published, unpublishRequested: false };
+}
+
 export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: string, id: number | string) {
+  if (type === 'lesson' || type === 'exam' || type === 'quiz') {
+    forbid('Lessons and quizzes cannot be deleted. You can request to unpublish them instead.');
+  }
   if (!canDirectlyEdit(s)) forbid();
   const n = Number(id);
   if (!Number.isInteger(n)) return; // optimistic client-only item

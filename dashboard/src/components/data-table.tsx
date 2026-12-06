@@ -43,6 +43,14 @@ import { EducationalContent, ContentStatus } from "@/types";
 import { useContentStore } from "@/features/content/store";
 import { useAuthStore } from "@/features/authentication/store";
 import { ContentDetailDrawer } from "@/features/content/content-detail-drawer";
+import {
+  requestUnpublishLessonAction,
+  resolveUnpublishLessonAction,
+} from "@/actions/content";
+import {
+  requestUnpublishQuizAction,
+  resolveUnpublishQuizAction,
+} from "@/actions/quizzes";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -160,13 +168,19 @@ function StatusBadge({ status }: { status: ContentStatus }) {
 }
 
 function ActionsCell({ row }: { row: Row<typeof features, EducationalContent> }) {
-  const { deleteContent, submitForReview, approveContent, publishContent } =
+  const { submitForReview, approveContent, publishContent, loadContentFromDb } =
     useContentStore();
   const { currentUser } = useAuthStore();
   const item = row.original;
+  const isQuiz = item.resourceType === "quiz";
 
   const isApprover =
     currentUser?.role === "Content Approver" ||
+    currentUser?.role === "Administrator" ||
+    currentUser?.role === "Developer" ||
+    currentUser?.role === "Super Administrator";
+
+  const canApproveUnpublish =
     currentUser?.role === "Administrator" ||
     currentUser?.role === "Developer" ||
     currentUser?.role === "Super Administrator";
@@ -237,17 +251,85 @@ function ActionsCell({ row }: { row: Row<typeof features, EducationalContent> })
             </DropdownMenuItem>
           )}
 
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => {
-              deleteContent(item.id);
-              toast.info(`Deleted "${item.title}"`);
-            }}
-          >
-            <Trash2Icon className="size-3.5 mr-2" />
-            Delete Resource
-          </DropdownMenuItem>
+          {item.status === "Published" && (
+            <>
+              <DropdownMenuSeparator />
+              {canApproveUnpublish ? (
+                item.unpublishRequested ? (
+                  <>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={async () => {
+                        const r = isQuiz
+                          ? await resolveUnpublishQuizAction(item.quizId ?? item.id, true)
+                          : await resolveUnpublishLessonAction(item.id, true);
+                        if (r.success) {
+                          toast.success(`Unpublished "${item.title}"`);
+                          loadContentFromDb(true);
+                        } else {
+                          toast.error(r.error || "Failed to unpublish");
+                        }
+                      }}
+                    >
+                      Approve Unpublish
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={async () => {
+                        const r = isQuiz
+                          ? await resolveUnpublishQuizAction(item.quizId ?? item.id, false)
+                          : await resolveUnpublishLessonAction(item.id, false);
+                        if (r.success) {
+                          toast.info(`Kept "${item.title}" live`);
+                          loadContentFromDb(true);
+                        } else {
+                          toast.error(r.error || "Failed to dismiss request");
+                        }
+                      }}
+                    >
+                      Dismiss Unpublish Request
+                    </DropdownMenuItem>
+                  </>
+                ) : (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={async () => {
+                      const r = isQuiz
+                        ? await resolveUnpublishQuizAction(item.quizId ?? item.id, true)
+                        : await resolveUnpublishLessonAction(item.id, true);
+                      if (r.success) {
+                        toast.success(`Unpublished "${item.title}"`);
+                        loadContentFromDb(true);
+                      } else {
+                        toast.error(r.error || "Failed to unpublish");
+                      }
+                    }}
+                  >
+                    Unpublish Resource
+                  </DropdownMenuItem>
+                )
+              ) : item.unpublishRequested ? (
+                <DropdownMenuItem disabled>
+                  Unpublish Pending Approval
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  onClick={async () => {
+                    const r = isQuiz
+                      ? await requestUnpublishQuizAction(item.quizId ?? item.id)
+                      : await requestUnpublishLessonAction(item.id);
+                    if (r.success) {
+                      toast.success("Unpublish request sent for Admin / Developer / Super Admin approval.");
+                      loadContentFromDb(true);
+                    } else {
+                      toast.error(r.error || "Failed to request unpublish");
+                    }
+                  }}
+                >
+                  Request Unpublish
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

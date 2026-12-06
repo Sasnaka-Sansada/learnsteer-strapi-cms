@@ -104,6 +104,17 @@
     "authorEmail": {
       "type": "string",
       "maxLength": 255
+    },
+    "unpublishRequested": {
+      "type": "boolean",
+      "default": false
+    },
+    "unpublishRequestedBy": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "unpublishReason": {
+      "type": "text"
     }
   }
 }

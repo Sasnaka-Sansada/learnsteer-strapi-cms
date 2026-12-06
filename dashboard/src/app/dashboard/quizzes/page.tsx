@@ -46,7 +46,8 @@ import {
   getQuizByIdAction,
   createQuizAction,
   updateQuizAction,
-  deleteQuizAction,
+  requestUnpublishQuizAction,
+  resolveUnpublishQuizAction,
   type QuizItem,
 } from "@/actions/quizzes";
 import { useCurriculumStore } from "@/features/curriculum/store";
@@ -383,14 +384,29 @@ export default function QuizzesPage() {
     }
   };
 
-  const handleDeleteQuiz = async (id: number, quizTitle: string) => {
-    if (!confirm(`Delete quiz "${quizTitle}"? This cannot be undone.`)) return;
-    const res = await deleteQuizAction(id);
+  const handleRequestUnpublishQuiz = async () => {
+    if (!activeQuiz) return;
+    setSaving(true);
+    const res = await requestUnpublishQuizAction(activeQuiz.id);
+    setSaving(false);
     if (res.success) {
-      toast.success("Quiz deleted");
-      await loadQuizzes(undefined, id);
+      toast.success("Unpublish request submitted for Super Admin / Admin / Developer approval.");
+      await loadQuizzes(activeQuiz.id, activeQuiz.id);
     } else {
-      toast.error(res.error || "Failed to delete quiz");
+      toast.error(res.error || "Failed to request unpublish");
+    }
+  };
+
+  const handleResolveUnpublishQuiz = async (approve: boolean) => {
+    if (!activeQuiz) return;
+    setSaving(true);
+    const res = await resolveUnpublishQuizAction(activeQuiz.id, approve);
+    setSaving(false);
+    if (res.success) {
+      toast.success(approve ? "Quiz unpublished." : "Unpublish request dismissed; quiz remains live.");
+      await loadQuizzes(activeQuiz.id, activeQuiz.id);
+    } else {
+      toast.error(res.error || "Failed to process unpublish request");
     }
   };
 
@@ -602,6 +618,15 @@ export default function QuizzesPage() {
                             Wiwarana
                           </Badge>
                         )}
+                        {q.unpublishRequested && (
+                          <Badge
+                            variant="outline"
+                            title={q.unpublishRequestedBy ? `Requested by ${q.unpublishRequestedBy}` : "Unpublish requested"}
+                            className="text-[10px] border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                          >
+                            Unpublish Req
+                          </Badge>
+                        )}
                         <Badge
                           variant={q.isVisible ? "default" : "secondary"}
                           className="text-[10px]"
@@ -722,38 +747,82 @@ export default function QuizzesPage() {
                       Save Quiz
                     </Button>
 
-                    {canApprove && (
+                    {canApprove && !activeQuiz.isVisible && (
                       <Button
                         type="button"
                         size="sm"
-                        variant={activeQuiz.isVisible ? "outline" : "default"}
+                        variant="default"
                         className="h-8 text-xs gap-1.5 font-semibold"
                         disabled={saving}
-                        onClick={() => handleSaveQuiz(!activeQuiz.isVisible)}
+                        onClick={() => handleSaveQuiz(true)}
                       >
-                        {activeQuiz.isVisible ? (
-                          <>
-                            <EyeOffIcon className="size-3.5" />
-                            Unpublish
-                          </>
-                        ) : (
-                          <>
-                            <GlobeIcon className="size-3.5" />
-                            Publish
-                          </>
-                        )}
+                        <GlobeIcon className="size-3.5" />
+                        Publish
                       </Button>
                     )}
 
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 text-xs text-destructive hover:text-destructive"
-                      onClick={() => handleDeleteQuiz(activeQuiz.id, activeQuiz.title)}
-                    >
-                      <Trash2Icon className="size-3.5" />
-                    </Button>
+                    {activeQuiz.isVisible && canChangeCreator && activeQuiz.unpublishRequested && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          className="h-8 text-xs gap-1.5 font-semibold"
+                          disabled={saving}
+                          onClick={() => handleResolveUnpublishQuiz(true)}
+                        >
+                          <EyeOffIcon className="size-3.5" />
+                          Approve Unpublish
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs font-semibold"
+                          disabled={saving}
+                          onClick={() => handleResolveUnpublishQuiz(false)}
+                        >
+                          Keep Live
+                        </Button>
+                      </>
+                    )}
+
+                    {activeQuiz.isVisible && canChangeCreator && !activeQuiz.unpublishRequested && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs gap-1.5 font-semibold"
+                        disabled={saving}
+                        onClick={() => handleSaveQuiz(false)}
+                      >
+                        <EyeOffIcon className="size-3.5" />
+                        Unpublish
+                      </Button>
+                    )}
+
+                    {activeQuiz.isVisible && !canChangeCreator && (
+                      activeQuiz.unpublishRequested ? (
+                        <Badge
+                          variant="outline"
+                          className="h-8 px-2.5 text-xs border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                        >
+                          Unpublish Pending Approval
+                        </Badge>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs gap-1.5 font-semibold border-rose-500/40 text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
+                          disabled={saving}
+                          onClick={handleRequestUnpublishQuiz}
+                        >
+                          <EyeOffIcon className="size-3.5" />
+                          Request Unpublish
+                        </Button>
+                      )
+                    )}
                   </div>
                 </div>
 
