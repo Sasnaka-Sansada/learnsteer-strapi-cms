@@ -101,6 +101,7 @@ function mapLesson(l: Row, published: boolean) {
     unpublishRequested: Boolean(l.unpublishRequested),
     unpublishRequestedBy: l.unpublishRequestedBy || null,
     unpublishReason: l.unpublishReason || null,
+    isHidden: Boolean(l.isHidden),
     createdAt: iso(l.createdAt),
     updatedAt: iso(l.updatedAt),
     notes: notes.map((n) => ({
@@ -148,6 +149,7 @@ function mapQuiz(q: Row, published: boolean) {
     unpublishRequested: Boolean(q.unpublishRequested),
     unpublishRequestedBy: q.unpublishRequestedBy || null,
     unpublishReason: q.unpublishReason || null,
+    isHidden: Boolean(q.isHidden),
     createdAt: iso(q.createdAt),
     updatedAt: iso(q.updatedAt),
   };
@@ -267,6 +269,7 @@ export async function getContentItems(strapi: Core.Strapi) {
         unpublishRequested: Boolean(l.unpublishRequested),
         unpublishRequestedBy: l.unpublishRequestedBy || null,
         unpublishReason: l.unpublishReason || null,
+        isHidden: Boolean(l.isHidden),
         createdAt: iso(l.createdAt),
         updatedAt: iso(l.updatedAt),
         unitName: l.unit?.name ?? null,
@@ -301,6 +304,7 @@ export async function getContentItems(strapi: Core.Strapi) {
         unpublishRequested: Boolean(q.unpublishRequested),
         unpublishRequestedBy: q.unpublishRequestedBy || null,
         unpublishReason: q.unpublishReason || null,
+        isHidden: Boolean(q.isHidden),
         createdAt: iso(q.createdAt),
         updatedAt: iso(q.updatedAt),
         unitName: q.unit?.name ?? null,
@@ -1014,6 +1018,32 @@ export async function resolveUnpublish(
   }
   await invalidateCurriculumCache();
   return { id: draft.id, isVisible: published, unpublishRequested: false };
+}
+
+export async function setEntityHidden(
+  strapi: Core.Strapi,
+  s: CmsSession,
+  kind: 'lesson' | 'quiz',
+  id: number | string,
+  hidden: boolean
+) {
+  if (!canChangeCreator(s)) {
+    forbid('Only Super Administrators, Administrators, or Developers can hide or unhide content.');
+  }
+  const uid = kind === 'lesson' ? LESSON : QUIZ;
+  const draft = await draftRow(strapi, uid, id);
+  const published = await isPublished(strapi, uid, draft.documentId);
+  if (hidden && published) {
+    throw new errors.ValidationError(
+      `Only unpublished ${kind === 'lesson' ? 'lessons' : 'quizzes'} can be hidden. Please unpublish it first.`
+    );
+  }
+  await strapi.documents(uid).update({
+    documentId: draft.documentId,
+    data: { isHidden: hidden } as any,
+  });
+  await invalidateCurriculumCache();
+  return { id: draft.id, isHidden: hidden };
 }
 
 export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: string, id: number | string) {

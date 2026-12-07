@@ -48,6 +48,7 @@ import {
   updateQuizAction,
   requestUnpublishQuizAction,
   resolveUnpublishQuizAction,
+  setQuizHiddenAction,
   type QuizItem,
 } from "@/actions/quizzes";
 import { useCurriculumStore } from "@/features/curriculum/store";
@@ -81,7 +82,7 @@ interface QuestionDraft {
 const makeUid = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-function newMcqQuestion(): QuestionDraft {
+function newMcqQuestion(optionCount: 4 | 5 = 4): QuestionDraft {
   return {
     uid: makeUid("q"),
     type: "mcq",
@@ -90,12 +91,11 @@ function newMcqQuestion(): QuestionDraft {
     explanation: "",
     wiwaranaImageUrl: null,
     points: 1,
-    options: [
-      { uid: makeUid("opt"), text: "", isCorrect: true },
-      { uid: makeUid("opt"), text: "", isCorrect: false },
-      { uid: makeUid("opt"), text: "", isCorrect: false },
-      { uid: makeUid("opt"), text: "", isCorrect: false },
-    ],
+    options: Array.from({ length: optionCount }, (_, idx) => ({
+      uid: makeUid("opt"),
+      text: "",
+      isCorrect: idx === 0,
+    })),
   };
 }
 
@@ -131,6 +131,7 @@ export default function QuizzesPage() {
   const [isMock, setIsMock] = React.useState(false);
   const [unitId, setUnitId] = React.useState<string>("");
   const [questions, setQuestions] = React.useState<QuestionDraft[]>([]);
+  const [defaultOptionCount, setDefaultOptionCount] = React.useState<4 | 5>(4);
   const [saving, setSaving] = React.useState(false);
 
   // New quiz dialog state
@@ -142,6 +143,7 @@ export default function QuizzesPage() {
   const [newUnitId, setNewUnitId] = React.useState("");
   const [newDuration, setNewDuration] = React.useState(30);
   const [newType, setNewType] = React.useState("Quiz");
+  const [newOptionCount, setNewOptionCount] = React.useState<4 | 5>(4);
   const [creating, setCreating] = React.useState(false);
 
   // Flatten units with subject names for selection dropdowns
@@ -309,6 +311,7 @@ export default function QuizzesPage() {
       setNewWiwaranaUrl(null);
       setNewUnitId("");
       setNewDuration(30);
+      setDefaultOptionCount(newOptionCount);
       await loadQuizzes(res.data.id);
     } else {
       toast.error(res.error || "Failed to create quiz");
@@ -411,6 +414,19 @@ export default function QuizzesPage() {
       await loadQuizzes(activeQuiz.id, activeQuiz.id);
     } else {
       toast.error(res.error || "Failed to process unpublish request");
+    }
+  };
+
+  const handleToggleHiddenQuiz = async (hidden: boolean) => {
+    if (!activeQuiz) return;
+    setSaving(true);
+    const res = await setQuizHiddenAction(activeQuiz.id, hidden);
+    setSaving(false);
+    if (res.success) {
+      toast.success(hidden ? "Quiz hidden." : "Quiz unhidden.");
+      await loadQuizzes(activeQuiz.id, activeQuiz.id);
+    } else {
+      toast.error(res.error || "Failed to update hidden status");
     }
   };
 
@@ -586,7 +602,7 @@ export default function QuizzesPage() {
             </div>
           ) : (
             <div className="divide-y max-h-[75vh] overflow-y-auto">
-              {quizzes.map((q) => {
+              {(canChangeCreator ? quizzes : quizzes.filter((q) => !q.isHidden)).map((q) => {
                 const selected = q.id === selectedId;
                 return (
                   <button
@@ -620,6 +636,14 @@ export default function QuizzesPage() {
                             className="text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                           >
                             Wiwarana
+                          </Badge>
+                        )}
+                        {q.isHidden && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] border-muted-foreground/40 bg-muted text-muted-foreground"
+                          >
+                            Hidden
                           </Badge>
                         )}
                         {q.unpublishRequested && (
@@ -762,6 +786,20 @@ export default function QuizzesPage() {
                       >
                         <GlobeIcon className="size-3.5" />
                         Publish
+                      </Button>
+                    )}
+
+                    {canChangeCreator && !activeQuiz.isVisible && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs gap-1.5 font-semibold"
+                        disabled={saving}
+                        onClick={() => handleToggleHiddenQuiz(!activeQuiz.isHidden)}
+                      >
+                        <EyeOffIcon className="size-3.5" />
+                        {activeQuiz.isHidden ? "Unhide" : "Hide"}
                       </Button>
                     )}
 
@@ -982,22 +1020,40 @@ export default function QuizzesPage() {
 
               {/* Questions Builder */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-bold">
                     Questions ({questions.length})
                   </h2>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs gap-1.5 font-semibold"
-                    onClick={() =>
-                      setQuestions((prev) => [...prev, newMcqQuestion()])
-                    }
-                  >
-                    <PlusIcon className="size-3.5" />
-                    Add Question
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={String(defaultOptionCount)}
+                      onValueChange={(val) => {
+                        if (val === "4" || val === "5") {
+                          setDefaultOptionCount(Number(val) as 4 | 5);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-[145px] text-xs bg-background">
+                        <SelectValue placeholder="MCQ Options" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="4">4 Options (A–D)</SelectItem>
+                        <SelectItem value="5">5 Options (A–E)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs gap-1.5 font-semibold"
+                      onClick={() =>
+                        setQuestions((prev) => [...prev, newMcqQuestion(defaultOptionCount)])
+                      }
+                    >
+                      <PlusIcon className="size-3.5" />
+                      Add Question
+                    </Button>
+                  </div>
                 </div>
 
                 {questions.length === 0 ? (
@@ -1008,7 +1064,7 @@ export default function QuizzesPage() {
                       size="sm"
                       variant="secondary"
                       className="h-8 text-xs gap-1.5"
-                      onClick={() => setQuestions([newMcqQuestion()])}
+                      onClick={() => setQuestions([newMcqQuestion(defaultOptionCount)])}
                     >
                       <PlusIcon className="size-3.5" />
                       Add First Question
@@ -1042,7 +1098,7 @@ export default function QuizzesPage() {
                                 type: nextType,
                                 options:
                                   nextType === "mcq" && q.options.length === 0
-                                    ? newMcqQuestion().options
+                                    ? newMcqQuestion(defaultOptionCount).options
                                     : q.options,
                               });
                             }}
@@ -1398,7 +1454,7 @@ export default function QuizzesPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Duration (mins)</Label>
                 <Input
@@ -1422,6 +1478,23 @@ export default function QuizzesPage() {
                     <SelectItem value="Unit Test">Unit Test</SelectItem>
                     <SelectItem value="Mid-Term Exam">Mid-Term Exam</SelectItem>
                     <SelectItem value="Final Exam">Final Exam</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">MCQ Options</Label>
+                <Select
+                  value={String(newOptionCount)}
+                  onValueChange={(v) => {
+                    if (v === "4" || v === "5") setNewOptionCount(Number(v) as 4 | 5);
+                  }}
+                >
+                  <SelectTrigger className="w-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="4">4 (A–D)</SelectItem>
+                    <SelectItem value="5">5 (A–E)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

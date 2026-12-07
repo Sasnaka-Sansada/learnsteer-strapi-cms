@@ -44,6 +44,7 @@ export interface QuizItem {
   unpublishRequested?: boolean;
   unpublishRequestedBy?: string | null;
   unpublishReason?: string | null;
+  isHidden?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
   questionCount?: number;
@@ -164,6 +165,19 @@ export async function resolveUnpublishQuizAction(id: number | string, approve: b
   const r = await cmsFetch(`/quizzes/${encodeURIComponent(String(id))}/approve-unpublish`, {
     method: "POST",
     body: { approve },
+  });
+  if (r.success) {
+    safeRevalidate("/dashboard/quizzes");
+    safeRevalidate("/dashboard/content");
+    safeRevalidate("/dashboard");
+  }
+  return r.success ? { success: true } : { success: false, error: r.error };
+}
+
+export async function setQuizHiddenAction(id: number | string, hidden: boolean) {
+  const r = await cmsFetch(`/quizzes/${encodeURIComponent(String(id))}/hide`, {
+    method: "POST",
+    body: { hidden },
   });
   if (r.success) {
     safeRevalidate("/dashboard/quizzes");

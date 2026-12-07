@@ -690,6 +690,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async resolveUnpublishLesson(ctx: Ctx) {
     await run(ctx, () => curriculum.resolveUnpublish(strapi, session(ctx), 'lesson', ctx.params.id, ctx.request.body?.approve !== false));
   },
+  async setLessonHidden(ctx: Ctx) {
+    await run(ctx, () => curriculum.setEntityHidden(strapi, session(ctx), 'lesson', ctx.params.id, ctx.request.body?.hidden !== false));
+  },
   async createQuiz(ctx: Ctx) {
     await run(ctx, () => curriculum.createQuiz(strapi, session(ctx), ctx.request.body || {}));
   },
@@ -701,6 +704,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
   async resolveUnpublishQuiz(ctx: Ctx) {
     await run(ctx, () => curriculum.resolveUnpublish(strapi, session(ctx), 'quiz', ctx.params.id, ctx.request.body?.approve !== false));
+  },
+  async setQuizHidden(ctx: Ctx) {
+    await run(ctx, () => curriculum.setEntityHidden(strapi, session(ctx), 'quiz', ctx.params.id, ctx.request.body?.hidden !== false));
   },
   async deleteEntity(ctx: Ctx) {
     await run(ctx, () => curriculum.deleteEntity(strapi, session(ctx), ctx.params.type, ctx.params.id));

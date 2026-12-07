@@ -115,6 +115,10 @@
     },
     "unpublishReason": {
       "type": "text"
+    },
+    "isHidden": {
+      "type": "boolean",
+      "default": false
     }
   }
 }

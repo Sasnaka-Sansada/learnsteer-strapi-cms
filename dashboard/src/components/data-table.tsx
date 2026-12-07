@@ -46,10 +46,12 @@ import { ContentDetailDrawer } from "@/features/content/content-detail-drawer";
 import {
   requestUnpublishLessonAction,
   resolveUnpublishLessonAction,
+  setLessonHiddenAction,
 } from "@/actions/content";
 import {
   requestUnpublishQuizAction,
   resolveUnpublishQuizAction,
+  setQuizHiddenAction,
 } from "@/actions/quizzes";
 
 import { Badge } from "@/components/ui/badge";
@@ -328,6 +330,29 @@ function ActionsCell({ row }: { row: Row<typeof features, EducationalContent> })
                   Request Unpublish
                 </DropdownMenuItem>
               )}
+            </>
+          )}
+          {canApproveUnpublish && item.status !== "Published" && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={async () => {
+                  const nextHidden = !item.isHidden;
+                  const r = isQuiz
+                    ? await setQuizHiddenAction(item.quizId ?? item.id, nextHidden)
+                    : await setLessonHiddenAction(item.id, nextHidden);
+                  if (r.success) {
+                    toast.success(
+                      nextHidden ? `Hidden "${item.title}"` : `Unhidden "${item.title}"`
+                    );
+                    loadContentFromDb(true);
+                  } else {
+                    toast.error(r.error || "Failed to update hidden status");
+                  }
+                }}
+              >
+                {item.isHidden ? "Unhide Resource" : "Hide Resource"}
+              </DropdownMenuItem>
             </>
           )}
         </DropdownMenuContent>

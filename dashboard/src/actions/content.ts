@@ -37,6 +37,7 @@ type ContentRow = {
   unpublishRequested?: boolean;
   unpublishRequestedBy?: string | null;
   unpublishReason?: string | null;
+  isHidden?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
   unitName?: string | null;
@@ -72,6 +73,7 @@ export async function getContentItemsAction(): Promise<{
       unpublishRequested: Boolean(les.unpublishRequested),
       unpublishRequestedBy: les.unpublishRequestedBy || null,
       unpublishReason: les.unpublishReason || null,
+      isHidden: Boolean(les.isHidden),
       author: les.authorName || les.instructor || "Instructor",
       authorEmail: les.authorEmail || "",
       reviewer: les.reviewer || "Editorial Board",
@@ -133,6 +135,15 @@ export async function resolveUnpublishLessonAction(id: number | string, approve:
   const r = await cmsFetch(`/lessons/${encodeURIComponent(String(id))}/approve-unpublish`, {
     method: "POST",
     body: { approve },
+  });
+  if (r.success) revalidateAll();
+  return { success: r.success, error: r.error };
+}
+
+export async function setLessonHiddenAction(id: number | string, hidden: boolean) {
+  const r = await cmsFetch(`/lessons/${encodeURIComponent(String(id))}/hide`, {
+    method: "POST",
+    body: { hidden },
   });
   if (r.success) revalidateAll();
   return { success: r.success, error: r.error };

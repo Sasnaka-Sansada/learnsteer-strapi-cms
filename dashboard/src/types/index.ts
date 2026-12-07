@@ -77,6 +77,7 @@ export interface EducationalContent {
   unpublishRequested?: boolean;
   unpublishRequestedBy?: string | null;
   unpublishReason?: string | null;
+  isHidden?: boolean;
   author: string;
   authorEmail: string;
   reviewer: string;
