@@ -53,6 +53,10 @@ import {
 import { useCurriculumStore } from "@/features/curriculum/store";
 import { useAuthStore } from "@/features/authentication/store";
 import { UploadButton } from "@/lib/uploads";
+import {
+  FormattedTextarea,
+  FormattedInput,
+} from "@/components/quizzes/markdown-format-field";
 
 interface OptionDraft {
   id?: number;
@@ -931,10 +935,10 @@ export default function QuizzesPage() {
                       )}
                     </div>
 
-                    <Textarea
+                    <FormattedTextarea
                       rows={3}
                       value={wiwarana}
-                      onChange={(e) => setWiwarana(e.target.value)}
+                      onChange={setWiwarana}
                       placeholder="Write overall Wiwarana notes, key formulas, or marking summary for this quiz..."
                       className="text-xs bg-background"
                     />
@@ -1108,12 +1112,10 @@ export default function QuizzesPage() {
                       <div className="p-4 space-y-4">
                         <div className="space-y-1.5">
                           <Label className="text-xs font-semibold">Question Text</Label>
-                          <Textarea
+                          <FormattedTextarea
                             rows={2}
                             value={q.text}
-                            onChange={(e) =>
-                              updateQuestion(q.uid, { text: e.target.value })
-                            }
+                            onChange={(val) => updateQuestion(q.uid, { text: val })}
                             placeholder="Type or paste your question here..."
                             className="text-sm"
                           />
@@ -1218,12 +1220,10 @@ export default function QuizzesPage() {
                                   >
                                     {opt.id ? `#${opt.id}` : "New"}
                                   </Badge>
-                                  <Input
+                                  <FormattedInput
                                     value={opt.text}
-                                    onChange={(e) =>
-                                      updateOption(q.uid, opt.uid, {
-                                        text: e.target.value,
-                                      })
+                                    onChange={(val) =>
+                                      updateOption(q.uid, opt.uid, { text: val })
                                     }
                                     placeholder={`Option ${String.fromCharCode(65 + oIdx)}`}
                                     className={`h-8 text-sm flex-1 ${
@@ -1282,13 +1282,11 @@ export default function QuizzesPage() {
                             </div>
                           </div>
 
-                          <Textarea
+                          <FormattedTextarea
                             rows={2}
                             value={q.explanation}
-                            onChange={(e) =>
-                              updateQuestion(q.uid, {
-                                explanation: e.target.value,
-                              })
+                            onChange={(val) =>
+                              updateQuestion(q.uid, { explanation: val })
                             }
                             placeholder="Write step-by-step Wiwarana explaining why the answer is correct..."
                             className="text-xs bg-background"
