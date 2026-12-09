@@ -21,7 +21,9 @@ import { useEmailStore } from "@/features/emails/store";
 import {
   getCurriculumHierarchyAction,
   createSubjectAction,
+  updateSubjectAction,
   createUnitAction,
+  updateUnitAction,
   createLessonAction,
   createExamAction,
   updateLessonAction,
@@ -843,6 +845,14 @@ export const useCurriculumStore = create<CurriculumState>()(
 
   updateEntity: (type, id, updates) => {
     const today = new Date().toISOString().split("T")[0];
+    if (type === "course" || type === "subject") {
+      void updateSubjectAction(id, { name: updates.name });
+    } else if (type === "unit") {
+      void updateUnitAction(id, {
+        name: updates.name,
+        description: updates.description ?? updates.summary,
+      });
+    }
     set((state) => ({
       grades: state.grades.map((g) => {
         if (type === "grade" && g.id === id) {

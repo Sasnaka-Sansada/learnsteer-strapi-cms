@@ -129,6 +129,10 @@
     "isHidden": {
       "type": "boolean",
       "default": false
+    },
+    "isDeleted": {
+      "type": "boolean",
+      "default": false
     }
   }
 }

@@ -49,6 +49,7 @@ import {
   setLessonHiddenAction,
 } from "@/actions/content";
 import {
+  deleteQuizAction,
   requestUnpublishQuizAction,
   resolveUnpublishQuizAction,
   setQuizHiddenAction,
@@ -170,11 +171,12 @@ function StatusBadge({ status }: { status: ContentStatus }) {
 }
 
 function ActionsCell({ row }: { row: Row<typeof features, EducationalContent> }) {
-  const { submitForReview, approveContent, publishContent, loadContentFromDb } =
+  const { deleteContent, submitForReview, approveContent, publishContent, loadContentFromDb } =
     useContentStore();
   const { currentUser } = useAuthStore();
   const item = row.original;
   const isQuiz = item.resourceType === "quiz";
+  const isSuperAdmin = currentUser?.role === "Super Administrator";
 
   const isApprover =
     currentUser?.role === "Content Approver" ||
@@ -352,6 +354,35 @@ function ActionsCell({ row }: { row: Row<typeof features, EducationalContent> })
                 }}
               >
                 {item.isHidden ? "Unhide Resource" : "Hide Resource"}
+              </DropdownMenuItem>
+            </>
+          )}
+
+          {(isQuiz
+            ? canApproveUnpublish
+            : isSuperAdmin || (currentUser?.role === "Administrator" && item.status !== "Published")) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={async () => {
+                  if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
+                  if (isQuiz) {
+                    const r = await deleteQuizAction(item.quizId ?? item.id);
+                    if (r.success) {
+                      toast.info(`Deleted "${item.title}"`);
+                      loadContentFromDb(true);
+                    } else {
+                      toast.error(r.error || "Failed to delete quiz");
+                    }
+                  } else {
+                    deleteContent(item.id);
+                    toast.info(`Deleted "${item.title}"`);
+                  }
+                }}
+              >
+                <Trash2Icon className="size-3.5 mr-2" />
+                Delete Resource
               </DropdownMenuItem>
             </>
           )}

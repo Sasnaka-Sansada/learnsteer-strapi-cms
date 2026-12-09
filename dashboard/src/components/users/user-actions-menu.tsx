@@ -191,16 +191,21 @@ export function UserActionsMenu({
           Resend Welcome Email
         </DropdownMenuItem>
 
-        <DropdownMenuItem
-          variant="destructive"
-          onClick={() =>
-            run(() => deleteUserAction(userId), `${userName} has been removed`)
-          }
-          disabled={isPending}
-        >
-          <Trash2Icon className="size-3.5 mr-2" />
-          Remove User
-        </DropdownMenuItem>
+        {(actorRole === "Super Administrator" || actorRole === "Administrator") && (
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => {
+              if (!window.confirm(`Permanently delete user profile "${userName}" (${userEmail || userId})? This cannot be undone.`)) {
+                return;
+              }
+              run(() => deleteUserAction(userId), `${userName} has been deleted`);
+            }}
+            disabled={isPending}
+          >
+            <Trash2Icon className="size-3.5 mr-2" />
+            Delete User Profile
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

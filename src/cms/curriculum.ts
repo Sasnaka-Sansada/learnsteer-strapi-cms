@@ -180,6 +180,7 @@ export async function getHierarchy(strapi: Core.Strapi) {
 
   const lessonsByUnit = new Map<number, Row[]>();
   for (const l of lessons) {
+    if (l.isDeleted) continue;
     const uid = l.unit?.id;
     if (!uid) continue;
     if (!lessonsByUnit.has(uid)) lessonsByUnit.set(uid, []);
@@ -187,6 +188,7 @@ export async function getHierarchy(strapi: Core.Strapi) {
   }
   const quizzesByUnit = new Map<number, Row[]>();
   for (const q of quizzes) {
+    if (q.isDeleted) continue;
     const uid = q.unit?.id;
     if (!uid) continue;
     if (!quizzesByUnit.has(uid)) quizzesByUnit.set(uid, []);
@@ -244,7 +246,9 @@ export async function getContentItems(strapi: Core.Strapi) {
       publishedDocIds(strapi, QUIZ),
     ]);
 
-    const lessonItems = lessons.map((l) => {
+    const lessonItems = lessons
+      .filter((l) => !l.isDeleted)
+      .map((l) => {
       const published = pubLessons.has(l.documentId);
       const firstNote = [...(l.notes || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
       return {
@@ -278,7 +282,9 @@ export async function getContentItems(strapi: Core.Strapi) {
       };
     });
 
-    const quizItems = quizzes.map((q) => {
+    const quizItems = quizzes
+      .filter((q) => !q.isDeleted)
+      .map((q) => {
       const published = pubQuizzes.has(q.documentId);
       return {
         id: 1000000 + Number(q.id),
@@ -362,7 +368,9 @@ export async function getQuizzesSummary(strapi: Core.Strapi) {
       }) as Promise<Row[]>,
       publishedDocIds(strapi, QUIZ),
     ]);
-    return quizzes.map((q) => {
+    return quizzes
+      .filter((q) => !q.isDeleted)
+      .map((q) => {
       const qs = Array.isArray(q.questions) ? q.questions : [];
       const mapped = mapQuiz(q, pub.has(q.documentId));
       return {
@@ -391,6 +399,7 @@ export async function getQuizById(strapi: Core.Strapi, id: number | string) {
       wiwaranaPdf: true,
       questions: { populate: { image: true, wiwaranaImage: true, options: true } },
     });
+    if (draft.isDeleted) throw new errors.NotFoundError('Quiz not found');
     const pub = await isPublished(strapi, QUIZ, draft.documentId);
     const questions = mapQuizQuestions(draft);
     const mapped = mapQuiz(draft, pub);
@@ -423,7 +432,9 @@ export async function getQuizzes(strapi: Core.Strapi) {
       }) as Promise<Row[]>,
       publishedDocIds(strapi, QUIZ),
     ]);
-    return quizzes.map((q) => {
+    return quizzes
+      .filter((q) => !q.isDeleted)
+      .map((q) => {
       const questions = mapQuizQuestions(q);
       const mapped = mapQuiz(q, pub.has(q.documentId));
       return {
@@ -474,6 +485,29 @@ export async function createSubject(strapi: Core.Strapi, s: CmsSession, input: R
   return { id: doc.id, documentId: doc.documentId, name: doc.name, code: doc.code, stream };
 }
 
+export async function updateSubject(strapi: Core.Strapi, s: CmsSession, id: number | string, input: Row) {
+  if (!canDirectlyEdit(s)) forbid();
+  const n = Number(id);
+  if (!Number.isInteger(n)) throw new errors.NotFoundError('Subject not found');
+  const existing = (await strapi.db.query(SUBJECT).findOne({ where: { id: n } })) as Row | null;
+  if (!existing) throw new errors.NotFoundError('Subject not found');
+  const data: Row = {};
+  if (input.name !== undefined) {
+    const name = String(input.name || '').trim();
+    if (!name) throw new errors.ValidationError('Subject name is required.');
+    data.name = name;
+  }
+  if (input.code !== undefined) data.code = String(input.code || '').trim().toUpperCase();
+  if (input.stream !== undefined) data.stream = String(input.stream || '').trim();
+  if (input.medium !== undefined && ['Sinhala', 'English', 'Tamil'].includes(input.medium)) data.medium = input.medium;
+  if (input.color !== undefined) data.color = String(input.color || '').trim();
+  if (Object.keys(data).length > 0) {
+    await strapi.documents(SUBJECT).update({ documentId: existing.documentId, data: data as any });
+  }
+  await invalidateCurriculumCache();
+  return { id: existing.id, documentId: existing.documentId, ...data };
+}
+
 export async function createUnit(strapi: Core.Strapi, s: CmsSession, input: Row) {
   if (!canDirectlyEdit(s)) forbid();
   const subject = (await strapi.db.query(SUBJECT).findOne({ where: { id: Number(input.subjectId) } })) as Row | null;
@@ -491,6 +525,29 @@ export async function createUnit(strapi: Core.Strapi, s: CmsSession, input: Row)
   });
   await invalidateCurriculumCache();
   return { id: doc.id, documentId: doc.documentId, name: doc.name, unitNumber: unitNum };
+}
+
+export async function updateUnit(strapi: Core.Strapi, s: CmsSession, id: number | string, input: Row) {
+  if (!canDirectlyEdit(s)) forbid();
+  const n = Number(id);
+  if (!Number.isInteger(n)) throw new errors.NotFoundError('Unit not found');
+  const existing = (await strapi.db.query(UNIT).findOne({ where: { id: n } })) as Row | null;
+  if (!existing) throw new errors.NotFoundError('Unit not found');
+  const data: Row = {};
+  if (input.name !== undefined) {
+    const name = String(input.name || '').trim();
+    if (!name) throw new errors.ValidationError('Unit name is required.');
+    data.name = name;
+  }
+  if (input.description !== undefined || input.summary !== undefined) {
+    data.description = String(input.description ?? input.summary ?? '').trim();
+  }
+  if (input.color !== undefined) data.color = String(input.color || '').trim();
+  if (Object.keys(data).length > 0) {
+    await strapi.documents(UNIT).update({ documentId: existing.documentId, data: data as any });
+  }
+  await invalidateCurriculumCache();
+  return { id: existing.id, documentId: existing.documentId, ...data };
 }
 
 /** Old UI status -> Strapi reviewStatus + whether it should be live. */
@@ -1047,18 +1104,34 @@ export async function setEntityHidden(
 }
 
 export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: string, id: number | string) {
-  if (type === 'lesson' || type === 'exam' || type === 'quiz') {
-    forbid('Lessons and quizzes cannot be deleted. You can request to unpublish them instead.');
+  if (type === 'lesson') {
+    if (s.role !== 'Super Administrator' && s.role !== 'Administrator') {
+      forbid('Only Super Administrators (or Administrators for unpublished lessons) can delete lessons.');
+    }
+  } else if (type === 'exam' || type === 'quiz') {
+    if (!canChangeCreator(s)) {
+      forbid('Only Super Administrators, Administrators, or Developers can delete quizzes.');
+    }
   }
   if (!canDirectlyEdit(s)) forbid();
   const n = Number(id);
   if (!Number.isInteger(n)) return; // optimistic client-only item
 
+  const softDeleteDoc = async (uid: typeof LESSON | typeof QUIZ, documentId: string) => {
+    if (await isPublished(strapi, uid, documentId)) {
+      await strapi.documents(uid).unpublish({ documentId });
+    }
+    await strapi.documents(uid).update({
+      documentId,
+      data: { isDeleted: true } as any,
+    });
+  };
+
   const removeLessonsOfUnit = async (unitId: number) => {
     const rows = (await strapi.db.query(LESSON).findMany({ where: { unit: { id: unitId } }, select: ['documentId'] })) as Row[];
-    for (const docId of new Set(rows.map((r) => r.documentId))) await strapi.documents(LESSON).delete({ documentId: docId });
+    for (const docId of new Set(rows.map((r) => r.documentId))) await softDeleteDoc(LESSON, docId);
     const qs = (await strapi.db.query(QUIZ).findMany({ where: { unit: { id: unitId } }, select: ['documentId'] })) as Row[];
-    for (const docId of new Set(qs.map((r) => r.documentId))) await strapi.documents(QUIZ).delete({ documentId: docId });
+    for (const docId of new Set(qs.map((r) => r.documentId))) await softDeleteDoc(QUIZ, docId);
   };
 
   if (type === 'subject' || type === 'course') {
@@ -1077,10 +1150,13 @@ export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: str
     await strapi.documents(UNIT).delete({ documentId: unit.documentId });
   } else if (type === 'lesson') {
     const draft = await draftRow(strapi, LESSON, n);
-    await strapi.documents(LESSON).delete({ documentId: draft.documentId });
-  } else if (type === 'exam') {
+    if (s.role === 'Administrator' && (await isPublished(strapi, LESSON, draft.documentId))) {
+      forbid('Administrators can only delete unpublished lessons. Please unpublish it first.');
+    }
+    await softDeleteDoc(LESSON, draft.documentId);
+  } else if (type === 'exam' || type === 'quiz') {
     const draft = await draftRow(strapi, QUIZ, n);
-    await strapi.documents(QUIZ).delete({ documentId: draft.documentId });
+    await softDeleteDoc(QUIZ, draft.documentId);
   }
   await invalidateCurriculumCache();
 }

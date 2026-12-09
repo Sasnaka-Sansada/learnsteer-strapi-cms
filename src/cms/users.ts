@@ -63,6 +63,7 @@ export type StaffProfile = {
   simulationCompleted?: boolean | null;
   simulationVersion?: string | null;
   lastActiveAt?: string | null;
+  isDeleted?: boolean | null;
 };
 
 export function isSimulationUpToDate(profile?: StaffProfile): boolean {

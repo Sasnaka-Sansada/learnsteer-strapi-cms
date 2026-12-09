@@ -279,6 +279,22 @@ export async function deleteEntityAction(
   return write(`/entities/${type}/${encodeURIComponent(String(id))}`, "DELETE");
 }
 
+export async function updateSubjectAction(
+  id: string | number,
+  updates: { name?: string; code?: string; stream?: string; medium?: string; color?: string }
+) {
+  if (!Number.isInteger(Number(id))) return { success: true };
+  return write(`/subjects/${encodeURIComponent(String(id))}`, "PUT", updates);
+}
+
+export async function updateUnitAction(
+  id: string | number,
+  updates: { name?: string; description?: string; summary?: string; color?: string }
+) {
+  if (!Number.isInteger(Number(id))) return { success: true };
+  return write(`/units/${encodeURIComponent(String(id))}`, "PUT", updates);
+}
+
 /**
  * Server Action: Publish Lesson
  */

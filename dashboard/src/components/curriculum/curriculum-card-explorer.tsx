@@ -105,7 +105,13 @@ export function CurriculumCardExplorer() {
 
   const canEditOrDelete = (item: any) => {
     if (!currentUser) return false;
-    if (currentUser.role === "Super Administrator") return true;
+    if (
+      currentUser.role === "Super Administrator" ||
+      currentUser.role === "Administrator" ||
+      currentUser.role === "Developer"
+    ) {
+      return true;
+    }
     const authorName = item.author || item.instructor || item.leadEducator;
     const authorEmail = item.authorEmail || item.leadEducatorEmail;
     if (authorName && currentUser.name && authorName.toLowerCase() === currentUser.name.toLowerCase()) return true;
@@ -932,6 +938,25 @@ export function CurriculumCardExplorer() {
                             >
                               <PencilIcon className="size-3.5" />
                             </Button>
+                            {(currentUser?.role === "Super Administrator" ||
+                              (currentUser?.role === "Administrator" && lesson.status !== "Published")) && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                title="Delete Lesson"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeletingItem({
+                                    type: "lesson",
+                                    id: lesson.id,
+                                    name: lesson.title,
+                                  });
+                                }}
+                              >
+                                <Trash2Icon className="size-3.5" />
+                              </Button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -980,6 +1005,26 @@ export function CurriculumCardExplorer() {
                                 }}
                               >
                                 <PencilIcon className="size-3.5" />
+                              </Button>
+                            )}
+                            {(currentUser?.role === "Super Administrator" ||
+                              currentUser?.role === "Administrator" ||
+                              currentUser?.role === "Developer") && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                title="Delete Quiz"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeletingItem({
+                                    type: "exam",
+                                    id: exam.id,
+                                    name: exam.title,
+                                  });
+                                }}
+                              >
+                                <Trash2Icon className="size-3.5" />
                               </Button>
                             )}
                           </div>

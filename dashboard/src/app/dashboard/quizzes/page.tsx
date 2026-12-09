@@ -46,6 +46,7 @@ import {
   getQuizByIdAction,
   createQuizAction,
   updateQuizAction,
+  deleteQuizAction,
   requestUnpublishQuizAction,
   resolveUnpublishQuizAction,
   setQuizHiddenAction,
@@ -113,6 +114,8 @@ export default function QuizzesPage() {
     currentUser?.role === "Administrator" ||
     currentUser?.role === "Developer" ||
     currentUser?.role === "Super Administrator";
+
+  const isSuperAdmin = currentUser?.role === "Super Administrator";
 
   const [quizzes, setQuizzes] = React.useState<QuizItem[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -414,6 +417,17 @@ export default function QuizzesPage() {
       await loadQuizzes(activeQuiz.id, activeQuiz.id);
     } else {
       toast.error(res.error || "Failed to process unpublish request");
+    }
+  };
+
+  const handleDeleteQuiz = async (id: number, quizTitle: string) => {
+    if (!confirm(`Delete quiz "${quizTitle}"? This cannot be undone.`)) return;
+    const res = await deleteQuizAction(id);
+    if (res.success) {
+      toast.success("Quiz deleted");
+      await loadQuizzes(undefined, id);
+    } else {
+      toast.error(res.error || "Failed to delete quiz");
     }
   };
 
@@ -864,6 +878,18 @@ export default function QuizzesPage() {
                           Request Unpublish
                         </Button>
                       )
+                    )}
+                    {canChangeCreator && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-xs text-destructive hover:text-destructive"
+                        title="Delete Quiz (Admin / Developer / Super Admin)"
+                        onClick={() => handleDeleteQuiz(activeQuiz.id, activeQuiz.title)}
+                      >
+                        <Trash2Icon className="size-3.5" />
+                      </Button>
                     )}
                   </div>
                 </div>

@@ -354,7 +354,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
           populate: ['roles'],
         })) as AdminUserRow[];
         const profiles = await getProfiles(strapi, users.map((u) => u.id));
-        return users.map((u) => mapUser(u, profiles.get(u.id)));
+        return users
+          .filter((u) => !profiles.get(u.id)?.isDeleted)
+          .map((u) => mapUser(u, profiles.get(u.id)));
       });
     });
   },
@@ -634,7 +636,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
   async deleteUser(ctx: Ctx) {
     const s = session(ctx);
-    if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
+    if (s.role !== 'Super Administrator' && s.role !== 'Administrator') {
+      return ctx.forbidden('Only Super Administrators and Administrators can delete user profiles.');
+    }
     await run(ctx, async () => {
       const id = Number(ctx.params.id);
       if (id === s.userId) throw new errors.ValidationError('You cannot delete your own account.');
@@ -644,8 +648,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       if (!canManageTargetRole(s, roleOf(existing, existingProfile))) {
         throw new errors.ForbiddenError('You do not have permission to delete this user.');
       }
-      await strapi.service('admin::user').deleteById(id);
-      await strapi.db.query('api::staff-profile.staff-profile').deleteMany({ where: { adminUserId: id } });
+      await strapi.service('admin::user').updateById(id, { isActive: false, blocked: true });
+      await upsertProfile(strapi, id, { isDeleted: true });
+      await invalidateUsersCache(id);
     });
   },
 
@@ -666,8 +671,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   async createSubject(ctx: Ctx) {
     await run(ctx, () => curriculum.createSubject(strapi, session(ctx), ctx.request.body || {}));
   },
+  async updateSubject(ctx: Ctx) {
+    await run(ctx, () => curriculum.updateSubject(strapi, session(ctx), ctx.params.id, ctx.request.body || {}));
+  },
   async createUnit(ctx: Ctx) {
     await run(ctx, () => curriculum.createUnit(strapi, session(ctx), ctx.request.body || {}));
+  },
+  async updateUnit(ctx: Ctx) {
+    await run(ctx, () => curriculum.updateUnit(strapi, session(ctx), ctx.params.id, ctx.request.body || {}));
   },
   async createLesson(ctx: Ctx) {
     await run(ctx, () => curriculum.createLesson(strapi, session(ctx), ctx.request.body || {}));

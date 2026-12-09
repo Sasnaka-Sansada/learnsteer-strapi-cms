@@ -31,6 +31,10 @@
     },
     "lastActiveAt": {
       "type": "datetime"
+    },
+    "isDeleted": {
+      "type": "boolean",
+      "default": false
     }
   }
 }

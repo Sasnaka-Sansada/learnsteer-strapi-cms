@@ -174,7 +174,12 @@ async function unitId(strapi: Core.Strapi, c: PoolClient, unit: Row | null | und
 async function hideRow(c: PoolClient, table: string, id: number | null | undefined) {
   if (!id) return;
   const cols = await columns(c, table);
-  if (cols.has('is_visible')) await c.query(`update "${table}" set is_visible = false where id = $1`, [id]);
+  const sets: string[] = [];
+  if (cols.has('is_visible')) sets.push('is_visible = false');
+  if (cols.has('is_deleted')) sets.push('is_deleted = true');
+  if (sets.length > 0) {
+    await c.query(`update "${table}" set ${sets.join(', ')} where id = $1`, [id]);
+  }
 }
 
 async function syncLesson(strapi: Core.Strapi, c: PoolClient, documentId: string) {
