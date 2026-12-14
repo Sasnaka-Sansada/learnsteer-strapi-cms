@@ -366,8 +366,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
     const input = ctx.request.body || {};
     const role: CmsRole = ROLES.includes(input.role) ? input.role : 'Content Creator';
+    const isSuperTarget = role === 'Super Administrator';
     const isPrivileged = role === 'Super Administrator' || role === 'Administrator' || role === 'Developer';
-    if (!canManageTargetRole(s, role) || (isPrivileged && !canCreateAdmins(s))) {
+    const canCreateThisRole =
+      canManageTargetRole(s, role) &&
+      (!isSuperTarget ? (s.role === 'Developer' || !isPrivileged || canCreateAdmins(s)) : canCreateAdmins(s));
+    if (!canCreateThisRole) {
       ctx.body = { success: false, error: `You do not have permission to create ${role} accounts.` };
       return;
     }
@@ -608,8 +612,12 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     await run(ctx, async () => {
       const role = ctx.request.body?.role as CmsRole;
       if (!ROLES.includes(role)) throw new errors.ValidationError('Invalid role');
+      const isSuperTarget = role === 'Super Administrator';
       const isTargetPrivileged = role === 'Super Administrator' || role === 'Administrator' || role === 'Developer';
-      if (!canManageTargetRole(s, role) || (isTargetPrivileged && !canCreateAdmins(s))) {
+      const canAssignRole =
+        canManageTargetRole(s, role) &&
+        (!isSuperTarget ? (s.role === 'Developer' || !isTargetPrivileged || canCreateAdmins(s)) : canCreateAdmins(s));
+      if (!canAssignRole) {
         throw new errors.ForbiddenError(`You do not have permission to assign the ${role} role.`);
       }
       const id = Number(ctx.params.id);
@@ -636,8 +644,8 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
   async deleteUser(ctx: Ctx) {
     const s = session(ctx);
-    if (s.role !== 'Super Administrator' && s.role !== 'Administrator') {
-      return ctx.forbidden('Only Super Administrators and Administrators can delete user profiles.');
+    if (s.role !== 'Super Administrator' && s.role !== 'Administrator' && s.role !== 'Developer') {
+      return ctx.forbidden('Only Super Administrators, Administrators, and Developers can delete user profiles.');
     }
     await run(ctx, async () => {
       const id = Number(ctx.params.id);

@@ -55,9 +55,11 @@ export function UserActionsMenu({
   const [isPending, startTransition] = React.useTransition();
 
   const isActorSuperAdmin = actorRole === "Super Administrator";
+  const isActorDeveloper = actorRole === "Developer";
   const canManageTarget =
     isActorSuperAdmin ||
-    ((actorRole === "Administrator" || actorRole === "Developer") &&
+    (isActorDeveloper && userRole !== "Super Administrator") ||
+    (actorRole === "Administrator" &&
       (userRole === "Content Creator" || userRole === "Content Approver"));
 
   if (!canManageTarget) {
@@ -83,7 +85,9 @@ export function UserActionsMenu({
 
   const assignableRoles: UserRole[] = isActorSuperAdmin
     ? ["Content Creator", "Content Approver", "Administrator", "Developer", "Super Administrator"]
-    : ["Content Creator", "Content Approver"];
+    : isActorDeveloper
+      ? ["Content Creator", "Content Approver", "Administrator", "Developer"]
+      : ["Content Creator", "Content Approver"];
 
   const otherRoles = assignableRoles.filter((r) => r !== userRole);
 
@@ -191,7 +195,7 @@ export function UserActionsMenu({
           Resend Welcome Email
         </DropdownMenuItem>
 
-        {(actorRole === "Super Administrator" || actorRole === "Administrator") && (
+        {(actorRole === "Super Administrator" || actorRole === "Administrator" || actorRole === "Developer") && (
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {

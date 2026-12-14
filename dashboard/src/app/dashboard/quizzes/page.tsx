@@ -131,6 +131,7 @@ export default function QuizzesPage() {
   const [wiwarana, setWiwarana] = React.useState("");
   const [wiwaranaUrl, setWiwaranaUrl] = React.useState<string | null>(null);
   const [durationMin, setDurationMin] = React.useState(30);
+  const [targetDifficulty, setTargetDifficulty] = React.useState<"Beginner" | "Intermediate" | "Advanced">("Intermediate");
   const [isMock, setIsMock] = React.useState(false);
   const [unitId, setUnitId] = React.useState<string>("");
   const [questions, setQuestions] = React.useState<QuestionDraft[]>([]);
@@ -262,6 +263,7 @@ export default function QuizzesPage() {
     setWiwarana(activeQuizDetail.wiwarana || "");
     setWiwaranaUrl(activeQuizDetail.wiwaranaUrl || null);
     setDurationMin(activeQuizDetail.durationMin || 30);
+    setTargetDifficulty(activeQuizDetail.targetDifficulty || "Intermediate");
     setIsMock(!!activeQuizDetail.isMock);
     setUnitId(activeQuizDetail.unitId ? String(activeQuizDetail.unitId) : "");
     setQuestions(
@@ -356,6 +358,7 @@ export default function QuizzesPage() {
       wiwarana: wiwarana.trim(),
       wiwaranaUrl: wiwaranaUrl || null,
       durationMin: Number(durationMin) || 0,
+      targetDifficulty,
       isMock,
       unitId: unitId ? Number(unitId) : null,
       ...(publishToggle !== undefined ? { publish: publishToggle } : {}),
@@ -918,8 +921,29 @@ export default function QuizzesPage() {
                     </div>
                   )}
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Subject / Unit</Label>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Level</Label>
+                      <Select
+                        value={targetDifficulty}
+                        onValueChange={(val) => {
+                          if (val === "Beginner" || val === "Intermediate" || val === "Advanced") {
+                            setTargetDifficulty(val);
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="w-full text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Beginner">Beginner</SelectItem>
+                          <SelectItem value="Intermediate">Intermediate</SelectItem>
+                          <SelectItem value="Advanced">Advanced</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Subject / Unit</Label>
                     <Select
                       value={unitId || "none"}
                       onValueChange={(val) =>

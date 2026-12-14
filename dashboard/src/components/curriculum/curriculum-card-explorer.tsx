@@ -939,7 +939,8 @@ export function CurriculumCardExplorer() {
                               <PencilIcon className="size-3.5" />
                             </Button>
                             {(currentUser?.role === "Super Administrator" ||
-                              (currentUser?.role === "Administrator" && lesson.status !== "Published")) && (
+                              ((currentUser?.role === "Administrator" || currentUser?.role === "Developer") &&
+                                lesson.status !== "Published")) && (
                               <Button
                                 variant="ghost"
                                 size="icon"
