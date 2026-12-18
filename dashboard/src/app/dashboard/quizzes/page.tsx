@@ -147,6 +147,7 @@ export default function QuizzesPage() {
   const [newUnitId, setNewUnitId] = React.useState("");
   const [newDuration, setNewDuration] = React.useState(30);
   const [newType, setNewType] = React.useState("Quiz");
+  const [newLevel, setNewLevel] = React.useState<"Beginner" | "Intermediate" | "Advanced">("Intermediate");
   const [newOptionCount, setNewOptionCount] = React.useState<4 | 5>(4);
   const [creating, setCreating] = React.useState(false);
 
@@ -303,6 +304,7 @@ export default function QuizzesPage() {
       unitId: chosenUnit?.id,
       subjectId: chosenUnit?.subjectId,
       durationMinutes: Number(newDuration) || 30,
+      targetDifficulty: newLevel,
       type: newType,
       status: "Draft",
     });
@@ -921,29 +923,8 @@ export default function QuizzesPage() {
                     </div>
                   )}
 
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Level</Label>
-                      <Select
-                        value={targetDifficulty}
-                        onValueChange={(val) => {
-                          if (val === "Beginner" || val === "Intermediate" || val === "Advanced") {
-                            setTargetDifficulty(val);
-                          }
-                        }}
-                      >
-                        <SelectTrigger className="w-full text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Beginner">Beginner</SelectItem>
-                          <SelectItem value="Intermediate">Intermediate</SelectItem>
-                          <SelectItem value="Advanced">Advanced</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Subject / Unit</Label>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Subject / Unit</Label>
                     <Select
                       value={unitId || "none"}
                       onValueChange={(val) =>
@@ -960,6 +941,27 @@ export default function QuizzesPage() {
                             {u.subjectName} › {u.name}
                           </SelectItem>
                         ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Level</Label>
+                    <Select
+                      value={targetDifficulty}
+                      onValueChange={(val) => {
+                        if (val === "Beginner" || val === "Intermediate" || val === "Advanced") {
+                          setTargetDifficulty(val);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-full text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Beginner">Beginner</SelectItem>
+                        <SelectItem value="Intermediate">Intermediate</SelectItem>
+                        <SelectItem value="Advanced">Advanced</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -1504,7 +1506,7 @@ export default function QuizzesPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Duration (mins)</Label>
                 <Input
@@ -1528,6 +1530,26 @@ export default function QuizzesPage() {
                     <SelectItem value="Unit Test">Unit Test</SelectItem>
                     <SelectItem value="Mid-Term Exam">Mid-Term Exam</SelectItem>
                     <SelectItem value="Final Exam">Final Exam</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Level</Label>
+                <Select
+                  value={newLevel}
+                  onValueChange={(v) => {
+                    if (v === "Beginner" || v === "Intermediate" || v === "Advanced") {
+                      setNewLevel(v);
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Beginner">Beginner</SelectItem>
+                    <SelectItem value="Intermediate">Intermediate</SelectItem>
+                    <SelectItem value="Advanced">Advanced</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

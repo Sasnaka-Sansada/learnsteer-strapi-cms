@@ -12,6 +12,7 @@ import {
   CmsSession,
   ALL_PERMISSIONS,
   CURRENT_SIMULATION_VERSION,
+  canAssignRole,
   canCreateAdmins,
   canManageTargetRole,
   canManageUsers,
@@ -366,12 +367,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
     const input = ctx.request.body || {};
     const role: CmsRole = ROLES.includes(input.role) ? input.role : 'Content Creator';
-    const isSuperTarget = role === 'Super Administrator';
-    const isPrivileged = role === 'Super Administrator' || role === 'Administrator' || role === 'Developer';
-    const canCreateThisRole =
-      canManageTargetRole(s, role) &&
-      (!isSuperTarget ? (s.role === 'Developer' || !isPrivileged || canCreateAdmins(s)) : canCreateAdmins(s));
-    if (!canCreateThisRole) {
+    if (!canAssignRole(s, role)) {
       ctx.body = { success: false, error: `You do not have permission to create ${role} accounts.` };
       return;
     }
@@ -385,11 +381,18 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     try {
       const roleId = await roleIdFor(strapi, role);
       const { firstname, lastname } = splitName(name);
-      const existing = (await strapi.db.query('admin::user').findOne({ where: { email } })) as AdminUserRow | null;
+      const existing = (await strapi.db.query('admin::user').findOne({ where: { email }, populate: ['roles'] })) as AdminUserRow | null;
       let userId: number;
       if (existing) {
         if (existing.isActive) {
           ctx.body = { success: false, error: `A user with email "${email}" already exists.` };
+          return;
+        }
+        const existingProfile = (await getProfiles(strapi, [existing.id])).get(existing.id);
+        const existingRole = roleOf(existing, existingProfile);
+        if (!canManageTargetRole(s, existingRole)) {
+          ctx.status = 403;
+          ctx.body = { success: false, error: `You do not have permission to reactivate ${existingRole} accounts.` };
           return;
         }
         // Previously deactivated: reactivate with the new details.
@@ -434,20 +437,26 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
   },
 
   async resendWelcome(ctx: Ctx) {
-    if (!canManageUsers(session(ctx))) return ctx.forbidden('You do not have permission to perform this action.');
+    const s = session(ctx);
+    if (!canManageUsers(s)) return ctx.forbidden('You do not have permission to perform this action.');
     await run(ctx, async () => {
-      const user = await loadAdminUser(strapi, Number(ctx.params.id));
+      const id = Number(ctx.params.id);
+      const user = await loadAdminUser(strapi, id);
       if (!user) throw new errors.NotFoundError('User not found');
+      const profile = (await getProfiles(strapi, [id])).get(id);
+      const role = roleOf(user, profile);
+      if (!canManageTargetRole(s, role)) {
+        throw new errors.ForbiddenError(`You do not have permission to reset credentials for ${role} accounts.`);
+      }
       const tempPassword = generateTempPassword();
       await setPassword(strapi, user.id, tempPassword);
-      const role = roleOf(user);
       const mail = await sendLoggedEmail(strapi, {
         to: user.email,
         recipientRole: role,
         subject: `LearnSteer CMS — Your Login Credentials (${role})`,
         eventType: 'New Account Created',
         html: welcomeEmail({ name: displayName(user), email: user.email, role, tempPassword }),
-        metadata: { resentBy: session(ctx).name },
+        metadata: { resentBy: s.name },
       });
       if (!mail.success) throw new errors.ApplicationError(mail.error || 'Failed to send email via SMTP');
     });
@@ -612,15 +621,13 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     await run(ctx, async () => {
       const role = ctx.request.body?.role as CmsRole;
       if (!ROLES.includes(role)) throw new errors.ValidationError('Invalid role');
-      const isSuperTarget = role === 'Super Administrator';
-      const isTargetPrivileged = role === 'Super Administrator' || role === 'Administrator' || role === 'Developer';
-      const canAssignRole =
-        canManageTargetRole(s, role) &&
-        (!isSuperTarget ? (s.role === 'Developer' || !isTargetPrivileged || canCreateAdmins(s)) : canCreateAdmins(s));
-      if (!canAssignRole) {
+      const id = Number(ctx.params.id);
+      if (id === s.userId) {
+        throw new errors.ValidationError('You cannot change your own role.');
+      }
+      if (!canAssignRole(s, role)) {
         throw new errors.ForbiddenError(`You do not have permission to assign the ${role} role.`);
       }
-      const id = Number(ctx.params.id);
       const existing = await loadAdminUser(strapi, id);
       if (!existing) throw new errors.NotFoundError('User not found');
       const existingProfile = (await getProfiles(strapi, [id])).get(id);

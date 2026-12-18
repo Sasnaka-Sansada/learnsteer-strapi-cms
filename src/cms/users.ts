@@ -161,16 +161,32 @@ export const canManageUsers = (s: CmsSession) =>
 export const canCreateAdmins = (s: CmsSession) =>
   s.role === 'Super Administrator' && s.permissions.includes('admin_account_creation');
 
-/** Super Admins manage all roles; Developers manage all except Super Admin; Administrators manage Creators and Approvers. */
+/** Super Admins manage all roles; Administrators and Developers manage Creators and Approvers only (cannot deactivate/delete/demote Admins or Developers). */
 export const canManageTargetRole = (actor: CmsSession, targetRole: CmsRole): boolean => {
   if (actor.role === 'Super Administrator') return true;
-  if (actor.role === 'Developer') {
-    return targetRole !== 'Super Administrator';
-  }
-  if (actor.role === 'Administrator') {
+  if (actor.role === 'Administrator' || actor.role === 'Developer') {
     return targetRole === 'Content Creator' || targetRole === 'Content Approver';
   }
   return false;
+};
+
+/**
+ * Single helper for creating or assigning a role:
+ * - Super Administrator requires Super Admin + admin_account_creation.
+ * - Administrator & Developer require (Super Admin or Developer) + admin_account_creation.
+ * - Content Creator & Content Approver require canManageUsers (Super Admin, Admin, or Developer).
+ */
+export const canAssignRole = (actor: CmsSession, role: CmsRole): boolean => {
+  if (role === 'Super Administrator') {
+    return actor.role === 'Super Administrator' && actor.permissions.includes('admin_account_creation');
+  }
+  if (role === 'Administrator' || role === 'Developer') {
+    return (
+      (actor.role === 'Super Administrator' || actor.role === 'Developer') &&
+      actor.permissions.includes('admin_account_creation')
+    );
+  }
+  return canManageUsers(actor);
 };
 
 /** All roles (except students) can create & edit content. */

@@ -269,6 +269,7 @@ async function syncQuiz(strapi: Core.Strapi, c: PoolClient, documentId: string) 
     is_mock: !!qz.isMock,
     session_number: qz.sessionNumber ?? 1,
     duration_min: qz.durationMin ?? 0,
+    target_difficulty: qz.targetDifficulty || 'Intermediate',
     release_date: qz.releaseDate,
     end_date: qz.endDate,
     marking_scheme_url: fileUrl(qz.markingScheme, qz.markingSchemeUrl) || fileUrl(qz.wiwaranaPdf, qz.wiwaranaUrl),

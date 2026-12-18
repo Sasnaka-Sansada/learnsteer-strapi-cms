@@ -45,7 +45,10 @@ export function InviteUserDialog({ currentUser }: { currentUser?: any }) {
   const canCreateAdmin =
     currentUser?.role === "Super Administrator" &&
     currentUser?.permissions?.includes("admin_account_creation");
-  const canCreatePrivileged = canCreateAdmin || currentUser?.role === "Developer";
+  const canCreatePrivileged =
+    canCreateAdmin ||
+    (currentUser?.role === "Developer" &&
+      Boolean(currentUser?.permissions?.includes("admin_account_creation")));
 
   const reset = () => {
     setName("");
