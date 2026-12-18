@@ -40,6 +40,7 @@ export interface QuizItem {
   unitId: number | null;
   isMock: boolean;
   durationMin: number;
+  targetDifficulty?: "Beginner" | "Intermediate" | "Advanced";
   isVisible: boolean;
   unpublishRequested?: boolean;
   unpublishRequestedBy?: string | null;
@@ -95,6 +96,7 @@ export async function createQuizAction(input: {
   subjectId?: number | string;
   unitId?: number | string;
   durationMinutes?: number;
+  targetDifficulty?: "Beginner" | "Intermediate" | "Advanced";
   type?: string;
   status?: string;
 }) {
@@ -118,6 +120,7 @@ export async function updateQuizAction(
     wiwarana?: string;
     wiwaranaUrl?: string | null;
     durationMin?: number;
+    targetDifficulty?: "Beginner" | "Intermediate" | "Advanced";
     isMock?: boolean;
     unitId?: number | string | null;
     publish?: boolean;

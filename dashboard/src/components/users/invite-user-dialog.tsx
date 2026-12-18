@@ -45,6 +45,10 @@ export function InviteUserDialog({ currentUser }: { currentUser?: any }) {
   const canCreateAdmin =
     currentUser?.role === "Super Administrator" &&
     currentUser?.permissions?.includes("admin_account_creation");
+  const canCreatePrivileged =
+    canCreateAdmin ||
+    (currentUser?.role === "Developer" &&
+      Boolean(currentUser?.permissions?.includes("admin_account_creation")));
 
   const reset = () => {
     setName("");
@@ -181,10 +185,10 @@ export function InviteUserDialog({ currentUser }: { currentUser?: any }) {
                 </SelectItem>
                 <SelectItem
                   value="Administrator"
-                  disabled={!canCreateAdmin}
+                  disabled={!canCreatePrivileged}
                 >
                   Administrator
-                  {!canCreateAdmin && (
+                  {!canCreatePrivileged && (
                     <span className="ml-2 text-[10px] text-muted-foreground">
                       (Requires permission)
                     </span>
@@ -192,10 +196,10 @@ export function InviteUserDialog({ currentUser }: { currentUser?: any }) {
                 </SelectItem>
                 <SelectItem
                   value="Developer"
-                  disabled={!canCreateAdmin}
+                  disabled={!canCreatePrivileged}
                 >
                   Developer
-                  {!canCreateAdmin && (
+                  {!canCreatePrivileged && (
                     <span className="ml-2 text-[10px] text-muted-foreground">
                       (Requires permission)
                     </span>

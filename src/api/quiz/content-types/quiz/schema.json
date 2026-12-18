@@ -123,6 +123,11 @@
     "isDeleted": {
       "type": "boolean",
       "default": false
+    },
+    "targetDifficulty": {
+      "type": "enumeration",
+      "enum": ["Beginner", "Intermediate", "Advanced"],
+      "default": "Intermediate"
     }
   }
 }

@@ -40,6 +40,8 @@ interface UserActionsMenuProps {
   userRole: UserRole;
   simulationCompleted?: boolean;
   actorRole: UserRole;
+  currentUserId?: string;
+  actorPermissions?: string[];
 }
 
 export function UserActionsMenu({
@@ -50,15 +52,27 @@ export function UserActionsMenu({
   userRole,
   simulationCompleted,
   actorRole,
+  currentUserId,
+  actorPermissions,
 }: UserActionsMenuProps) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
 
+  const isSelf = Boolean(currentUserId && String(userId) === String(currentUserId));
   const isActorSuperAdmin = actorRole === "Super Administrator";
+  const isActorDeveloper = actorRole === "Developer";
+  const hasAdminCreationPerm = Boolean(actorPermissions?.includes("admin_account_creation"));
   const canManageTarget =
-    isActorSuperAdmin ||
-    ((actorRole === "Administrator" || actorRole === "Developer") &&
-      (userRole === "Content Creator" || userRole === "Content Approver"));
+    !isSelf &&
+    (isActorSuperAdmin ||
+      ((actorRole === "Administrator" || isActorDeveloper) &&
+        (userRole === "Content Creator" || userRole === "Content Approver")));
+
+  if (isSelf) {
+    return (
+      <span className="text-[11px] text-muted-foreground">You</span>
+    );
+  }
 
   if (!canManageTarget) {
     return (
@@ -82,8 +96,12 @@ export function UserActionsMenu({
   };
 
   const assignableRoles: UserRole[] = isActorSuperAdmin
-    ? ["Content Creator", "Content Approver", "Administrator", "Developer", "Super Administrator"]
-    : ["Content Creator", "Content Approver"];
+    ? hasAdminCreationPerm
+      ? ["Content Creator", "Content Approver", "Administrator", "Developer", "Super Administrator"]
+      : ["Content Creator", "Content Approver"]
+    : isActorDeveloper && hasAdminCreationPerm
+      ? ["Content Creator", "Content Approver", "Administrator", "Developer"]
+      : ["Content Creator", "Content Approver"];
 
   const otherRoles = assignableRoles.filter((r) => r !== userRole);
 
@@ -191,7 +209,7 @@ export function UserActionsMenu({
           Resend Welcome Email
         </DropdownMenuItem>
 
-        {(actorRole === "Super Administrator" || actorRole === "Administrator") && (
+        {(actorRole === "Super Administrator" || actorRole === "Administrator" || actorRole === "Developer") && (
           <DropdownMenuItem
             variant="destructive"
             onClick={() => {

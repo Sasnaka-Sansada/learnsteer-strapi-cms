@@ -213,6 +213,8 @@ export default async function UserManagementPage({ searchParams }: PageProps) {
                                 userRole={user.role as UserRole}
                                 simulationCompleted={user.simulationCompleted}
                                 actorRole={(currentUser?.role || "Content Creator") as UserRole}
+                                currentUserId={currentUser?.userId ? String(currentUser.userId) : undefined}
+                                actorPermissions={currentUser?.permissions}
                               />
                             </TableCell>
                           </TableRow>
