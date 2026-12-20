@@ -140,6 +140,7 @@ function mapQuiz(q: Row, published: boolean) {
     isMock: !!q.isMock,
     sessionNumber: q.sessionNumber,
     durationMin: q.durationMin,
+    targetDifficulty: q.targetDifficulty || 'Intermediate',
     releaseDate: iso(q.releaseDate),
     endDate: iso(q.endDate),
     markingSchemeUrl: publicUrl(q.markingScheme?.url) || q.markingSchemeUrl || null,
@@ -299,7 +300,7 @@ export async function getContentItems(strapi: Core.Strapi) {
         reviewer: null,
         reviewerEmail: null,
         reviewNotes: null,
-        targetDifficulty: 'Intermediate',
+        targetDifficulty: q.targetDifficulty || 'Intermediate',
         durationMin: q.durationMin || 0,
         summary: q.description || '',
         bodyHtml: null,
@@ -910,6 +911,9 @@ export async function createQuiz(strapi: Core.Strapi, s: CmsSession, input: Row)
       unit: unit?.documentId,
       isMock: input.type === 'Mid-Term Exam' || input.type === 'Final Exam',
       durationMin: Number(input.durationMinutes) || 45,
+      targetDifficulty: ['Beginner', 'Intermediate', 'Advanced'].includes(input.targetDifficulty)
+        ? input.targetDifficulty
+        : 'Intermediate',
       wiwarana: String(input.wiwarana || ''),
       wiwaranaUrl: input.wiwaranaUrl ? String(input.wiwaranaUrl).slice(0, 500) : null,
       authorName: s.name,
@@ -945,6 +949,9 @@ export async function updateQuiz(strapi: Core.Strapi, s: CmsSession, id: number 
     if (input.wiwarana !== undefined) data.wiwarana = String(input.wiwarana || '');
     if (input.wiwaranaUrl !== undefined) data.wiwaranaUrl = input.wiwaranaUrl ? String(input.wiwaranaUrl).slice(0, 500) : null;
     if (input.durationMin !== undefined) data.durationMin = Math.max(0, Number(input.durationMin) || 0);
+    if (input.targetDifficulty !== undefined && ['Beginner', 'Intermediate', 'Advanced'].includes(input.targetDifficulty)) {
+      data.targetDifficulty = input.targetDifficulty;
+    }
     if (input.isMock !== undefined) data.isMock = !!input.isMock;
     if (canChangeCreator(s)) {
       if (input.authorName !== undefined) {
@@ -1105,8 +1112,8 @@ export async function setEntityHidden(
 
 export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: string, id: number | string) {
   if (type === 'lesson') {
-    if (s.role !== 'Super Administrator' && s.role !== 'Administrator') {
-      forbid('Only Super Administrators (or Administrators for unpublished lessons) can delete lessons.');
+    if (!canChangeCreator(s)) {
+      forbid('Only Super Administrators (or Administrators/Developers for unpublished lessons) can delete lessons.');
     }
   } else if (type === 'exam' || type === 'quiz') {
     if (!canChangeCreator(s)) {
@@ -1150,8 +1157,8 @@ export async function deleteEntity(strapi: Core.Strapi, s: CmsSession, type: str
     await strapi.documents(UNIT).delete({ documentId: unit.documentId });
   } else if (type === 'lesson') {
     const draft = await draftRow(strapi, LESSON, n);
-    if (s.role === 'Administrator' && (await isPublished(strapi, LESSON, draft.documentId))) {
-      forbid('Administrators can only delete unpublished lessons. Please unpublish it first.');
+    if ((s.role === 'Administrator' || s.role === 'Developer') && (await isPublished(strapi, LESSON, draft.documentId))) {
+      forbid('Administrators and Developers can only delete unpublished lessons. Please unpublish it first.');
     }
     await softDeleteDoc(LESSON, draft.documentId);
   } else if (type === 'exam' || type === 'quiz') {

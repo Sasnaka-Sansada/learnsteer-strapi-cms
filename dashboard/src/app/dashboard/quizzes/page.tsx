@@ -131,6 +131,7 @@ export default function QuizzesPage() {
   const [wiwarana, setWiwarana] = React.useState("");
   const [wiwaranaUrl, setWiwaranaUrl] = React.useState<string | null>(null);
   const [durationMin, setDurationMin] = React.useState(30);
+  const [targetDifficulty, setTargetDifficulty] = React.useState<"Beginner" | "Intermediate" | "Advanced">("Intermediate");
   const [isMock, setIsMock] = React.useState(false);
   const [unitId, setUnitId] = React.useState<string>("");
   const [questions, setQuestions] = React.useState<QuestionDraft[]>([]);
@@ -146,6 +147,7 @@ export default function QuizzesPage() {
   const [newUnitId, setNewUnitId] = React.useState("");
   const [newDuration, setNewDuration] = React.useState(30);
   const [newType, setNewType] = React.useState("Quiz");
+  const [newLevel, setNewLevel] = React.useState<"Beginner" | "Intermediate" | "Advanced">("Intermediate");
   const [newOptionCount, setNewOptionCount] = React.useState<4 | 5>(4);
   const [creating, setCreating] = React.useState(false);
 
@@ -262,6 +264,7 @@ export default function QuizzesPage() {
     setWiwarana(activeQuizDetail.wiwarana || "");
     setWiwaranaUrl(activeQuizDetail.wiwaranaUrl || null);
     setDurationMin(activeQuizDetail.durationMin || 30);
+    setTargetDifficulty(activeQuizDetail.targetDifficulty || "Intermediate");
     setIsMock(!!activeQuizDetail.isMock);
     setUnitId(activeQuizDetail.unitId ? String(activeQuizDetail.unitId) : "");
     setQuestions(
@@ -301,6 +304,7 @@ export default function QuizzesPage() {
       unitId: chosenUnit?.id,
       subjectId: chosenUnit?.subjectId,
       durationMinutes: Number(newDuration) || 30,
+      targetDifficulty: newLevel,
       type: newType,
       status: "Draft",
     });
@@ -356,6 +360,7 @@ export default function QuizzesPage() {
       wiwarana: wiwarana.trim(),
       wiwaranaUrl: wiwaranaUrl || null,
       durationMin: Number(durationMin) || 0,
+      targetDifficulty,
       isMock,
       unitId: unitId ? Number(unitId) : null,
       ...(publishToggle !== undefined ? { publish: publishToggle } : {}),
@@ -940,6 +945,27 @@ export default function QuizzesPage() {
                     </Select>
                   </div>
 
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Level</Label>
+                    <Select
+                      value={targetDifficulty}
+                      onValueChange={(val) => {
+                        if (val === "Beginner" || val === "Intermediate" || val === "Advanced") {
+                          setTargetDifficulty(val);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-full text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Beginner">Beginner</SelectItem>
+                        <SelectItem value="Intermediate">Intermediate</SelectItem>
+                        <SelectItem value="Advanced">Advanced</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold">Duration (mins)</Label>
@@ -1480,7 +1506,7 @@ export default function QuizzesPage() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Duration (mins)</Label>
                 <Input
@@ -1504,6 +1530,26 @@ export default function QuizzesPage() {
                     <SelectItem value="Unit Test">Unit Test</SelectItem>
                     <SelectItem value="Mid-Term Exam">Mid-Term Exam</SelectItem>
                     <SelectItem value="Final Exam">Final Exam</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Level</Label>
+                <Select
+                  value={newLevel}
+                  onValueChange={(v) => {
+                    if (v === "Beginner" || v === "Intermediate" || v === "Advanced") {
+                      setNewLevel(v);
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Beginner">Beginner</SelectItem>
+                    <SelectItem value="Intermediate">Intermediate</SelectItem>
+                    <SelectItem value="Advanced">Advanced</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
