@@ -360,7 +360,9 @@ function ActionsCell({ row }: { row: Row<typeof features, EducationalContent> })
 
           {(isQuiz
             ? canApproveUnpublish
-            : isSuperAdmin || (currentUser?.role === "Administrator" && item.status !== "Published")) && (
+            : isSuperAdmin ||
+              ((currentUser?.role === "Administrator" || currentUser?.role === "Developer") &&
+                item.status !== "Published")) && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem
