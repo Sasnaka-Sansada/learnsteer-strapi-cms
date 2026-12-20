@@ -95,12 +95,9 @@ export function UserActionsMenu({
     });
   };
 
-  const assignableRoles: UserRole[] = isActorSuperAdmin
-    ? hasAdminCreationPerm
+  const assignableRoles: UserRole[] =
+    isActorSuperAdmin && hasAdminCreationPerm
       ? ["Content Creator", "Content Approver", "Administrator", "Developer", "Super Administrator"]
-      : ["Content Creator", "Content Approver"]
-    : isActorDeveloper && hasAdminCreationPerm
-      ? ["Content Creator", "Content Approver", "Administrator", "Developer"]
       : ["Content Creator", "Content Approver"];
 
   const otherRoles = assignableRoles.filter((r) => r !== userRole);

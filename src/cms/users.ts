@@ -172,19 +172,12 @@ export const canManageTargetRole = (actor: CmsSession, targetRole: CmsRole): boo
 
 /**
  * Single helper for creating or assigning a role:
- * - Super Administrator requires Super Admin + admin_account_creation.
- * - Administrator & Developer require (Super Admin or Developer) + admin_account_creation.
+ * - Super Administrator, Administrator & Developer require Super Admin + admin_account_creation.
  * - Content Creator & Content Approver require canManageUsers (Super Admin, Admin, or Developer).
  */
 export const canAssignRole = (actor: CmsSession, role: CmsRole): boolean => {
-  if (role === 'Super Administrator') {
-    return actor.role === 'Super Administrator' && actor.permissions.includes('admin_account_creation');
-  }
-  if (role === 'Administrator' || role === 'Developer') {
-    return (
-      (actor.role === 'Super Administrator' || actor.role === 'Developer') &&
-      actor.permissions.includes('admin_account_creation')
-    );
+  if (role === 'Super Administrator' || role === 'Administrator' || role === 'Developer') {
+    return canCreateAdmins(actor);
   }
   return canManageUsers(actor);
 };

@@ -13,7 +13,6 @@ import {
   ALL_PERMISSIONS,
   CURRENT_SIMULATION_VERSION,
   canAssignRole,
-  canCreateAdmins,
   canManageTargetRole,
   canManageUsers,
   displayName,
